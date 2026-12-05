@@ -378,7 +378,7 @@ jobs:
             sleep 25
             adb exec-out screencap -p > app.png
             adb shell dumpsys window | grep -E "mCurrentFocus" | tee focus.txt
-            curl -s -X POST "https://podkwuhfgkhljpttwqmn.supabase.co/auth/v1/token?grant_type=password" -H "apikey: sb_publishable_SzYMcsFZvJF95tvGEbvWTw_Un0q1Chd" -H "Content-Type: application/json" -d '{"email":"yaratest.qa+2@gmail.com","password":"Test#12345pw"}' > signup.json
+            curl -s -X POST "https://podkwuhfgkhljpttwqmn.supabase.co/auth/v1/token?grant_type=password" -H "apikey: sb_publishable_SzYMcsFZvJF95tvGEbvWTw_Un0q1Chd" -H "Content-Type: application/json" -d '{"email":"yaratest.qa+1@gmail.com","password":"Test#12345pw"}' > signup.json
             TOK=$(python3 -c "import json;print(json.load(open('signup.json')).get('access_token',''))")
             RT=$(python3 -c "import json;print(json.load(open('signup.json')).get('refresh_token',''))")
             echo "token_len=${#TOK}" | tee tok.txt

@@ -1100,7 +1100,7 @@ function speakCloud(clean, lang, done) {
   };
   next();
 }
-speakRaw = function (txt, done) {
+const _speakLocalOld = function (txt, done) {
   const clean = txt.replace(/```[\s\S]*?```/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/[*`#_>~]/g, '').slice(0, 1500);
   const lang = settings.ttsLang === 'auto' ? detectLang(clean) : settings.ttsLang;
   if (ttsAudio) { try { ttsAudio.pause(); } catch (e) {} ttsAudio = null; } ttsToken++;
@@ -1214,4 +1214,4 @@ document.addEventListener('click', (e) => { const rb = e.target.closest && e.tar
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
- </html>
+                                                                                                         </html>

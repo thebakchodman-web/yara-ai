@@ -1,0 +1,32 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Yara AI Admin</title>
+<style>body{margin:0;background:#0d0d0d;color:#ececec;font-family:system-ui,sans-serif;padding:18px}h1{font-size:20px}.card{background:#171717;border:1px solid #2c2c2c;border-radius:14px;padding:14px;margin:12px 0}.big{font-size:32px;font-weight:700}.row{display:flex;gap:12px;flex-wrap:wrap}.row .card{flex:1;min-width:140px}button{background:#ececec;color:#111;border:0;border-radius:20px;padding:11px 18px;font-size:15px;cursor:pointer}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #262626}.err{color:#ff6b6b}.muted{color:#888;font-size:12px}svg{width:100%;height:150px}</style></head><body>
+<h1>Yara AI Admin</h1><div id="out"><div class="card">Only the owner can open this dashboard. Log in with the owner's GitHub account.<br><br><button id="gh">Continue with GitHub</button><div class="err" id="err"></div></div></div>
+<script>
+const SU='https://podkwuhfgkhljpttwqmn.supabase.co',SP='sb_publishable_SzYMcsFZvJF95tvGEbvWTw_Un0q1Chd';
+const $=(i)=>document.getElementById(i);
+$('gh').onclick=()=>{location.href=SU+'/auth/v1/authorize?provider=github&redirect_to='+encodeURIComponent(location.origin+location.pathname)};
+function day(t){return String(t).slice(0,10)}
+function bars(title,dates,days){const m={};dates.forEach(d=>{if(d){const k=day(d);m[k]=(m[k]||0)+1}});const ks=[];for(let i=days-1;i>=0;i--){ks.push(new Date(Date.now()-i*864e5).toISOString().slice(0,10))}const vals=ks.map(k=>m[k]||0),mx=Math.max(1,...vals);const w=100/ks.length;
+ return '<div class="card"><b>'+title+'</b> <span class="muted">(last '+days+' days, total '+vals.reduce((a,b)=>a+b,0)+')</span><svg viewBox="0 0 100 40" preserveAspectRatio="none">'+vals.map((v,i)=>'<rect x="'+(i*w+.3)+'" y="'+(38-v/mx*36)+'" width="'+(w-.6)+'" height="'+(v/mx*36)+'" fill="#818cf8"><title>'+ks[i]+': '+v+'</title></rect>').join('')+'</svg><div class="muted">'+ks[0]+' to '+ks[ks.length-1]+' | max '+mx+' per day</div></div>'}
+async function go(tok){
+ $('out').innerHTML='<div class="card">Loading...</div>';
+ const r=await fetch(SU+'/functions/v1/ai',{method:'POST',headers:{apikey:SP,Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({action:'stats'})});
+ const d=await r.json();
+ if(r.status===403){$('out').innerHTML='<div class="card err">This account is not an admin. Access denied.</div>';return}
+ if(!r.ok){$('out').innerHTML='<div class="card err">'+(d.error||'Error')+'</div>';return}
+ const now=Date.now();const act=(h)=>d.users.filter(u=>u.last_sign_in_at&&now-new Date(u.last_sign_in_at)<h*36e5).length;
+ const prov={};d.users.forEach(u=>prov[u.provider]=(prov[u.provider]||0)+1);
+ $('out').innerHTML='<div class="row"><div class="card"><div class="muted">Total users</div><div class="big">'+d.total+'</div></div><div class="card"><div class="muted">Logged in last 24h</div><div class="big">'+act(24)+'</div></div><div class="card"><div class="muted">Logged in last 7 days</div><div class="big">'+act(168)+'</div></div><div class="card"><div class="muted">AI messages (30d)</div><div class="big">'+d.usage.length+'</div></div></div>'+
+ bars('New sign-ups per day',d.users.map(u=>u.created_at),30)+bars('Last login per user (by day)',d.users.map(u=>u.last_sign_in_at),30)+bars('AI messages per day',d.usage,30)+
+ '<div class="card"><b>Sign-in method</b><br>'+Object.entries(prov).map(([k,v])=>k+': '+v).join(' | ')+'</div>'+
+ '<div class="card"><b>Users</b><table><tr><th>Email</th><th>Method</th><th>Joined</th><th>Last login</th></tr>'+d.users.sort((a,b)=>String(b.created_at).localeCompare(a.created_at)).slice(0,200).map(u=>'<tr><td>'+(u.email||'-').replace(/</g,'&lt;')+'</td><td>'+u.provider+'</td><td>'+day(u.created_at)+'</td><td>'+(u.last_sign_in_at?day(u.last_sign_in_at):'-')+'</td></tr>').join('')+'</table></div><button onclick="localStorage.removeItem(\'yadm\');location.reload()">Log out</button>';
+}
+(async()=>{
+ let s=null;try{s=JSON.parse(localStorage.getItem('yadm'))}catch(e){}
+ if(location.hash.indexOf('access_token=')>=0){const p=new URLSearchParams(location.hash.slice(1));history.replaceState(null,'',location.pathname);s={t:p.get('access_token'),r:p.get('refresh_token'),e:Math.floor(Date.now()/1000)+Number(p.get('expires_in')||3600)};localStorage.setItem('yadm',JSON.stringify(s))}
+ else if(location.hash.indexOf('error_description=')>=0){$('err').textContent=new URLSearchParams(location.hash.slice(1)).get('error_description');history.replaceState(null,'',location.pathname);return}
+ if(!s)return;
+ if(s.e-60<Date.now()/1000){const r=await fetch(SU+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SP,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:s.r})});if(!r.ok){localStorage.removeItem('yadm');return}const j=await r.json();s={t:j.access_token,r:j.refresh_token,e:j.expires_at};localStorage.setItem('yadm',JSON.stringify(s))}
+ go(s.t);
+})();
+</script></body></html>

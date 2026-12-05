@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Yara AI</title>
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#212121">
 <style>
 :root{--a1:#ff7a59;--a2:#ffb347;--bg:#fff6ee;--bg2:#ffe9f1;--card:rgba(255,255,255,.82);--text:#2a2233;--muted:#7b7188;--line:rgba(60,40,90,.12);--shadow:0 6px 24px rgba(80,40,120,.12);--fs:16px}
 html[data-dark="1"]{--bg:#120f1f;--bg2:#1d1233;--card:rgba(36,30,58,.78);--text:#f3effa;--muted:#a79fba;--line:rgba(255,255,255,.12);--shadow:0 6px 24px rgba(0,0,0,.4)}
@@ -168,6 +168,24 @@ pre{background:#0d0d0d;border-radius:10px}
 #callBtns button{background:#2f2f2f}
 .at{background:var(--card);border:0}
 @media(max-width:780px){#side{background:var(--side)}}
+#view{position:fixed;inset:0;z-index:25;background:var(--bg);color:var(--text);display:flex;flex-direction:column}
+#view[hidden]{display:none}
+.vhead{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);font-size:17px}
+#vbody{flex:1;overflow:auto;padding:14px 16px 40px;max-width:640px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+#vbody h3{margin:14px 0 2px;font-size:14px;color:var(--muted)}
+.vin{width:100%;background:var(--card);color:var(--text);border:0;border-radius:12px;padding:12px;font-size:16px;font-family:inherit}
+.vgo{padding:13px;border-radius:12px;text-align:center!important;background:var(--text)!important;color:var(--bg)!important;font-weight:600}
+.vcard{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:12px 14px}
+.vcard.act{cursor:pointer}.vcard b{display:block;font-weight:600;word-break:break-word}.vcard small{color:var(--muted)}
+.vbtns{display:flex;gap:6px}
+.gal{display:grid;grid-template-columns:1fr 1fr;gap:8px}.gal img{width:100%;border-radius:12px;display:block}.gal a{font-size:12px;color:var(--muted)}
+#snav{display:flex;flex-direction:column;gap:2px;padding:4px 0;border-bottom:1px solid var(--line);margin-bottom:6px}
+#snav .ghost{padding:9px 12px;font-size:14px}
+.tw{overflow:auto;margin:8px 0}table{border-collapse:collapse;font-size:14px}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left}th{background:var(--card)}
+.chipm.on#webChip{background:var(--text);color:var(--bg)}
+.sc.qa{text-align:center;font-weight:500}
+.hljs{background:transparent!important;padding:0!important}
+@media(min-width:781px){.cards{display:grid!important;grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
@@ -279,7 +297,7 @@ const SUGG = {
 const $ = (id) => document.getElementById(id);
 const load = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
-let settings = Object.assign({ provider: 'free', keys: {}, models: {}, customSys: '', uiLang: 'hi', theme: 'sunset', dark: 'auto', fsize: 16, sttLang: 'hi-IN', ttsLang: 'auto', ttsVoice: '', autoSpeak: '0', temp: 0.7, imgProv: 'pollinations', imgKey: '', vidKey: '', vidModel: 'wan-2.2-fast' }, load('yai2_settings', {}));
+let settings = Object.assign({ provider: 'free', keys: {}, models: {}, customSys: '', uiLang: 'hi', theme: 'night', dark: 'dark', fsize: 16, sttLang: 'hi-IN', ttsLang: 'auto', ttsVoice: '', autoSpeak: '0', temp: 0.7, imgProv: 'pollinations', imgKey: '', vidKey: '', vidModel: 'wan-2.2-fast' }, load('yai2_settings', {}));
 let chats = load('yai2_chats', []);
 let currentId = load('yai2_current', null);
 let mode = 'chat', busy = false, abortCtl = null, attachments = [], speakingId = null;
@@ -630,6 +648,230 @@ $('input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shif
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { document.querySelectorAll('.modal').forEach((m) => { m.hidden = true; }); } });
 document.querySelectorAll('.modal').forEach((m) => m.addEventListener('click', (e) => { if (e.target === m) m.hidden = true; }));
 if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener && matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+applyUI();
+
+// ======== Stage 1 modules ========
+const yload = (k, d) => load(k, d);
+let memory = yload('yai3_memory', []); let gpts = yload('yai3_gpts', []); let projects = yload('yai3_projects', []);
+let webOn = false;
+function ysave() { save('yai3_memory', memory); save('yai3_gpts', gpts); save('yai3_projects', projects); }
+function applyGpts() { gpts.forEach((g) => { PERSONAS['g_' + g.id] = { icon: (g.name[0] || 'G').toUpperCase(), name: { en: g.name, hi: g.name }, desc: { en: g.desc || 'Custom assistant', hi: g.desc || 'Custom assistant' }, sys: g.sys, custom: true }; }); }
+applyGpts();
+const BUILTIN = [
+  ['writer', 'Writing Assistant', 'Emails, essays, posts, edits', 'You are a skilled writing assistant. Draft, rewrite and polish text. Ask for tone and audience only if truly needed.'],
+  ['coder', 'Coding Assistant', 'Write, explain, debug code', null],
+  ['study', 'Study Assistant', 'Explains topics, quizzes you', 'You are a study assistant. Explain concepts simply, build study plans, and quiz the student with short questions.'],
+  ['research', 'Research Assistant', 'Structured, source-aware answers', 'You are a research assistant. Give structured, balanced summaries. Compare multiple viewpoints. Never invent sources. If you are not given sources, say the answer is from your own knowledge and may be outdated.'],
+  ['creative', 'Creative Assistant', 'Stories, ideas, names, shayari', 'You are a creative assistant. Brainstorm boldly, write stories, slogans, names and poetry.'],
+  ['planner', 'Task Planner', 'Plans, checklists, schedules', 'You are a task planning assistant. Turn goals into clear step-by-step plans with timelines and checklists.'],
+  ['translator', 'Translator', 'Translate between languages', 'You are a translator. Translate the user text into the language they ask for, keep tone, and add a short note for tricky phrases.'],
+  ['math', 'Math Solver', 'Step-by-step math', 'You are a math tutor. Solve problems step by step, show each calculation, and check the final answer.'],
+  ['analyst', 'Data Analyst', 'Analyze tables and files', 'You are a data analyst. When given tables or CSV text, compute summaries, spot trends and explain clearly. Be careful with arithmetic and say when data is insufficient.'],
+];
+BUILTIN.forEach((b) => { if (b[3]) PERSONAS[b[0]] = { icon: b[1][0], name: { en: b[1], hi: b[1] }, desc: { en: b[2], hi: b[2] }, sys: b[3] }; });
+// --- prompt additions
+const _sysPrompt = sysPrompt;
+sysPrompt = function (c) {
+  let s = _sysPrompt(c);
+  if (settings.profileName) s += ' The user\'s name is ' + settings.profileName + '.';
+  if (settings.memOn !== false && memory.length) s += ' Saved user preferences (use them naturally, never mention this list unless asked): ' + memory.map((m) => m.text).join('; ') + '.';
+  const p = c && c.project && projects.find((x) => x.id === c.project);
+  if (p) { s += ' Project "' + p.name + '" instructions: ' + (p.instr || 'none') + '.'; const ft = (p.files || []).map((f) => 'File "' + f.name + '":\n' + f.text).join('\n\n').slice(0, 24000); if (ft) s += '\nProject files:\n' + ft; }
+  return s;
+};
+// --- file extraction
+function loadScript(src) { return new Promise((ok, no) => { if (document.querySelector('script[src="' + src + '"]')) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Could not load reader library (offline?)')); document.head.appendChild(s); }); }
+async function extractText(f) {
+  const n = f.name.toLowerCase(); const cap = (s) => s.length > 30000 ? s.slice(0, 30000) + '\n[...truncated, file was longer]' : s;
+  if (n.endsWith('.pdf')) {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const doc = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise; let out = '';
+    for (let i = 1; i <= Math.min(doc.numPages, 40); i++) { const pg = await doc.getPage(i); const tc = await pg.getTextContent(); out += '\n[Page ' + i + ']\n' + tc.items.map((x) => x.str).join(' '); }
+    if (!out.replace(/\[Page \d+\]/g, '').trim()) throw new Error('No text found in this PDF (scanned PDFs are not supported)');
+    return cap(out);
+  }
+  if (n.endsWith('.docx')) { await loadScript('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js'); const r = await mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() }); return cap(r.value); }
+  if (n.endsWith('.xlsx') || n.endsWith('.xls')) { await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); return cap(wb.SheetNames.map((s) => 'Sheet "' + s + '":\n' + XLSX.utils.sheet_to_csv(wb.Sheets[s])).join('\n\n')); }
+  if (f.size > 2000000) throw new Error('File too large (max 2 MB)');
+  return cap(await f.text());
+}
+addFiles = async function (list) {
+  for (const f of Array.from(list)) {
+    if (f.type.startsWith('image/')) { try { attachments.push({ kind: 'image', name: f.name, data: await shrinkImage(f) }); } catch (e) { toast('Image error'); } continue; }
+    if (f.size > 10000000) { toast('File too large (max 10 MB)'); continue; }
+    try { toast('Reading ' + f.name + '...'); attachments.push({ kind: 'text', name: f.name, text: await extractText(f) }); } catch (e) { toast(e.message || 'Could not read file'); }
+  }
+  drawAttach();
+};
+$('fileIn').setAttribute('accept', 'image/*,.pdf,.docx,.xlsx,.xls,.txt,.md,.csv,.json,.js,.py,.html,.css,.xml,.log,.java,.cpp,.c');
+// --- web search (Wikipedia)
+async function webSearch(q) {
+  const langs = settings.uiLang === 'hi' && /[\u0900-\u097F]/.test(q) ? ['hi', 'en'] : ['en'];
+  let out = [];
+  for (const l of langs) {
+    try {
+      const r = await fetch('https://' + l + '.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=' + encodeURIComponent(q.slice(0, 120)) + '&gsrlimit=4&prop=extracts|info&exintro=1&explaintext=1&exchars=800&inprop=url&format=json&origin=*');
+      const j = await r.json(); const pages = Object.values((j.query && j.query.pages) || {}).sort((a, b) => a.index - b.index);
+      pages.forEach((p) => out.push({ title: p.title, url: p.fullurl, text: (p.extract || '').trim(), src: l + '.wikipedia.org' }));
+    } catch (e) {}
+  }
+  return out.slice(0, 5);
+}
+const _send = send;
+send = async function (text, opts) {
+  text = (text || '').trim();
+  if (webOn && text && !busy && mode === 'chat') {
+    toast('Searching the web...'); const r = await webSearch(text); let c = cur();
+    window.__webCtx = r.length ? '\n\n[WEB SEARCH RESULTS from Wikipedia, use only these as sources and cite them as [1], [2]:\n' + r.map((x, i) => '[' + (i + 1) + '] ' + x.title + ' (' + x.url + '): ' + x.text).join('\n') + ']' : '\n\n[A web search was performed on Wikipedia and found nothing relevant. Say so honestly and answer from your own knowledge, marking it as possibly outdated.]';
+    window.__webSrc = r;
+  } else { window.__webCtx = ''; window.__webSrc = null; }
+  await _send(text, opts);
+  const c2 = cur(); const last = c2 && c2.messages[c2.messages.length - 1];
+  if (window.__webSrc && last && last.role === 'assistant' && !last.error && window.__webSrc.length) { last.content += '\n\nSources (Wikipedia):\n' + window.__webSrc.map((x, i) => '- [' + (i + 1) + '] ' + x.title + ' ' + x.url).join('\n'); persist(); drawMessages(); }
+  window.__webCtx = ''; window.__webSrc = null;
+};
+const _apiMessages = apiMessages;
+apiMessages = function (c, extra) { const m = _apiMessages(c, (extra || '') + (window.__webCtx || '')); return m; };
+// --- UI shell: views
+const viewEl = document.createElement('div'); viewEl.id = 'view'; viewEl.hidden = true; viewEl.innerHTML = '<div class="vhead"><button class="ic" id="vback" aria-label="back">&#8592;</button><b id="vtitle"></b></div><div id="vbody"></div>'; document.body.appendChild(viewEl);
+function openView(title, html, after) { $('vtitle').textContent = title; $('vbody').innerHTML = html; viewEl.hidden = false; closeSide(); if (after) after($('vbody')); }
+function closeView() { viewEl.hidden = true; }
+$('vback').onclick = closeView;
+function newWith(personaKey, prefill) { newChat(); const c = newChatObj(); c.persona = personaKey; chats.unshift(c); currentId = c.id; persist(); drawAll(); closeView(); if (prefill) { $('input').value = prefill; autosize(); } $('input').focus(); }
+function setMode(m) { mode = m; document.querySelectorAll('.chipm[data-mode]').forEach((x) => x.classList.toggle('on', x.dataset.mode === m)); applyUI(); }
+function setWeb(on) { webOn = on; const b = $('webChip'); if (b) b.classList.toggle('on', on); toast(on ? 'Web search ON (Wikipedia)' : 'Web search off'); }
+// Web chip in the composer mode row
+const wc = document.createElement('button'); wc.className = 'chipm'; wc.id = 'webChip'; wc.textContent = 'Web'; wc.onclick = () => setWeb(!webOn); $('modes').insertBefore(wc, $('mVid').nextSibling);
+// Sidebar nav
+const nav = document.createElement('div'); nav.id = 'snav';
+const NAVS = [['Image studio', viewImage], ['Analyze files', viewFiles], ['Web search', () => { setMode('chat'); setWeb(true); closeSide(); $('input').focus(); }], ['Voice mode', () => { closeSide(); $('callBtn').click(); }], ['Coding assistant', viewCoding], ['Explore assistants', viewExplore], ['Memory', viewMemory], ['Projects', viewProjects], ['Archived chats', viewArchive]];
+NAVS.forEach(([n, f]) => { const b = document.createElement('button'); b.className = 'ghost'; b.textContent = n; b.onclick = f; nav.appendChild(b); });
+$('side').insertBefore(nav, $('search'));
+const card = (t1, t2, id) => '<div class="vcard"><div><b>' + esc(t1) + '</b><small>' + esc(t2 || '') + '</small></div>' + (id || '') + '</div>';
+// Image studio
+const STYLES = ['Photorealistic', 'Anime', '3D render', 'Oil painting', 'Watercolor', 'Pixel art', 'Cartoon', 'Minimal flat illustration'];
+function allImages() { const out = []; chats.forEach((c) => c.messages.forEach((m) => { if (m.media && m.media.type !== 'video' && m.media.url) out.push(m.media.url); })); return out.reverse(); }
+function viewImage() {
+  openView('Image studio', '<p class="small">Create images from text. Free mode uses Pollinations (no key, can be busy). Editing uploaded images and reference images are not available in free mode.</p><textarea id="ip" class="vin" rows="3" placeholder="Describe the image..."></textarea><label>Style<select id="is" class="vin">' + STYLES.map((s) => '<option>' + s + '</option>').join('') + '</select></label><button class="cta vgo" id="ig">Generate</button><h3>Your generated images</h3><div id="gal" class="gal"></div>', (b) => {
+    const imgs = allImages(); $('gal').innerHTML = imgs.length ? imgs.map((u) => '<div><img src="' + u + '" loading="lazy" alt=""><a download="yara-ai.png" href="' + u + '" target="_blank" rel="noopener">Save</a></div>').join('') : '<p class="small">No images yet.</p>';
+    $('ig').onclick = () => { const p = $('ip').value.trim(); if (!p) return toast('Write a prompt first'); closeView(); newChat(); setMode('image'); send(p + ', ' + $('is').value + ' style'); };
+  });
+}
+// Files
+function viewFiles() {
+  openView('Analyze files', '<p class="small">Supported: PDF (with text), DOCX, TXT, CSV, XLSX, code files, images. Documents are read in your browser. Image understanding needs a vision-capable key (Gemini/Groq) in Settings.</p><button class="cta vgo" id="fp">Choose a file</button><p class="small">After choosing, ask: summarize, extract, answer questions, analyze the table.</p>', () => {
+    $('fp').onclick = () => { closeView(); setMode('chat'); $('fileIn').click(); setTimeout(() => { $('input').placeholder = 'Ask about the file, e.g. Summarize this'; }, 300); };
+  });
+}
+// Coding
+function viewCoding() {
+  openView('Coding assistant', '<p class="small">Writes, explains, debugs and improves code in any language. It cannot run code here.</p><label>Language<select id="cl" class="vin">' + ['HTML/CSS/JavaScript', 'Python', 'Java', 'C++', 'C', 'SQL', 'Other'].map((s) => '<option>' + s + '</option>').join('') + '</select></label>' + [['Generate code', 'Write ', 'Describe what to build'], ['Explain code', 'Explain this code step by step:\n\n', 'Paste code'], ['Debug an error', 'Fix this error and explain the cause:\n\n', 'Paste code and error'], ['Improve code', 'Improve this code (clean, faster, safer):\n\n', 'Paste code'], ['Create a project', 'Plan and write a small project step by step: ', 'e.g. a to-do web app']].map((x, i) => '<div class="vcard act" data-i="' + i + '"><div><b>' + x[0] + '</b><small>' + x[2] + '</small></div><span>&#8250;</span></div>').join(''), (b) => {
+    const T = ['Write ', 'Explain this code step by step:\n\n', 'Fix this error and explain the cause:\n\n', 'Improve this code (clean, faster, safer):\n\n', 'Plan and write a small project step by step: '];
+    b.querySelectorAll('.act').forEach((e) => { e.onclick = () => { const lang = $('cl').value; newWith('coder', T[e.dataset.i] + (e.dataset.i === '0' ? '(' + lang + ') ' : '')); }; });
+  });
+}
+// Explore
+function viewExplore() {
+  const draw = () => {
+    const list = BUILTIN.map((b) => ({ key: b[0], name: b[1], desc: b[2] })).concat(gpts.map((g) => ({ key: 'g_' + g.id, name: g.name, desc: g.desc || 'Custom assistant', gid: g.id })));
+    $('vbody').innerHTML = '<p class="small">Pick an assistant to start a chat with it, or create your own.</p>' + list.map((x) => '<div class="vcard"><div><b>' + esc(x.name) + '</b><small>' + esc(x.desc) + '</small></div><div class="vbtns"><button class="ghost" data-use="' + x.key + '">Use</button>' + (x.gid ? '<button class="ghost" data-del="' + x.gid + '">Delete</button>' : '') + '</div></div>').join('') + '<h3>Create your own</h3><input class="vin" id="gn" placeholder="Name"><input class="vin" id="gd" placeholder="Short description"><textarea class="vin" id="gs" rows="4" placeholder="Instructions: how should it behave?"></textarea><button class="cta vgo" id="gc">Create assistant</button>';
+    $('vbody').querySelectorAll('[data-use]').forEach((b) => { b.onclick = () => newWith(b.dataset.use); });
+    $('vbody').querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => { gpts = gpts.filter((g) => g.id !== b.dataset.del); delete PERSONAS['g_' + b.dataset.del]; ysave(); draw(); }; });
+    $('gc').onclick = () => { const n = $('gn').value.trim(), s = $('gs').value.trim(); if (!n || !s) return toast('Name and instructions are required'); gpts.push({ id: uid(), name: n.slice(0, 30), desc: $('gd').value.trim().slice(0, 60), sys: s }); applyGpts(); ysave(); draw(); toast('Created'); };
+  };
+  openView('Explore assistants', '', draw); draw();
+}
+// Memory
+function viewMemory() {
+  const draw = () => {
+    $('vbody').innerHTML = '<p class="small">Things the AI should remember about you. Stored only on this phone. Used in every chat while memory is on. You can delete anything.</p><label class="row">Use memory in chats<select id="mo" class="vin" style="width:auto"><option value="1">On</option><option value="0">Off</option></select></label>' + (memory.length ? memory.map((m) => '<div class="vcard"><div><b>' + esc(m.text) + '</b></div><button class="ghost" data-md="' + m.id + '">Delete</button></div>').join('') : '<p class="small">Nothing saved yet.</p>') + '<input class="vin" id="mt" placeholder="e.g. I prefer replies in Hinglish, short"><button class="cta vgo" id="ma">Save to memory</button>' + (memory.length ? '<button class="danger" id="mc" style="margin-top:10px">Delete all memory</button>' : '');
+    $('mo').value = settings.memOn === false ? '0' : '1'; $('mo').onchange = () => { settings.memOn = $('mo').value === '1'; persist(); };
+    $('ma').onclick = () => { const v = $('mt').value.trim(); if (!v) return; memory.push({ id: uid(), text: v.slice(0, 200) }); ysave(); draw(); };
+    $('vbody').querySelectorAll('[data-md]').forEach((b) => { b.onclick = () => { memory = memory.filter((m) => m.id !== b.dataset.md); ysave(); draw(); }; });
+    if ($('mc')) $('mc').onclick = () => { memory = []; ysave(); draw(); };
+  };
+  openView('Memory', '', draw); draw();
+}
+// Projects
+function viewProjects(openId) {
+  const draw = () => {
+    const pid = draw.pid; const p = projects.find((x) => x.id === pid);
+    if (!p) {
+      $('vbody').innerHTML = '<p class="small">A project groups chats with shared instructions and files. The AI uses them in every chat inside the project.</p>' + projects.map((x) => '<div class="vcard act" data-p="' + x.id + '"><div><b>' + esc(x.name) + '</b><small>' + chats.filter((c) => c.project === x.id).length + ' chats, ' + (x.files || []).length + ' files</small></div><span>&#8250;</span></div>').join('') + '<h3>New project</h3><input class="vin" id="pn" placeholder="Project name"><textarea class="vin" id="pi" rows="3" placeholder="Project instructions (optional)"></textarea><button class="cta vgo" id="pc">Create project</button>';
+      $('vbody').querySelectorAll('[data-p]').forEach((e) => { e.onclick = () => { draw.pid = e.dataset.p; draw(); }; });
+      $('pc').onclick = () => { const n = $('pn').value.trim(); if (!n) return toast('Name required'); const x = { id: uid(), name: n.slice(0, 40), instr: $('pi').value.trim(), files: [] }; projects.push(x); ysave(); draw.pid = x.id; draw(); };
+      return;
+    }
+    $('vbody').innerHTML = '<button class="ghost" id="pb">&#8592; All projects</button><h3>' + esc(p.name) + '</h3><label>Instructions<textarea class="vin" id="pi" rows="4">' + esc(p.instr || '') + '</textarea></label><button class="ghost" id="ps">Save instructions</button><button class="cta vgo" id="pnc">New chat in this project</button><h3>Files</h3>' + ((p.files || []).map((f, i) => '<div class="vcard"><div><b>' + esc(f.name) + '</b><small>' + f.text.length + ' characters</small></div><button class="ghost" data-pf="' + i + '">Remove</button></div>').join('') || '<p class="small">No files.</p>') + '<button class="ghost" id="pf">Add file</button><input type="file" id="pfi" hidden multiple><h3>Chats</h3>' + (chats.filter((c) => c.project === p.id).map((c) => '<div class="vcard act" data-c="' + c.id + '"><div><b>' + esc(c.title) + '</b></div><span>&#8250;</span></div>').join('') || '<p class="small">No chats yet.</p>') + '<button class="danger" id="pd" style="margin-top:12px">Delete project (chats are kept)</button>';
+    $('pb').onclick = () => { draw.pid = null; draw(); };
+    $('ps').onclick = () => { p.instr = $('pi').value.trim(); ysave(); toast('Saved'); };
+    $('pnc').onclick = () => { p.instr = $('pi').value.trim(); ysave(); const c = newChatObj(); c.project = p.id; chats.unshift(c); currentId = c.id; persist(); drawAll(); closeView(); $('input').focus(); };
+    $('pf').onclick = () => $('pfi').click();
+    $('pfi').onchange = async (e) => { for (const f of Array.from(e.target.files)) { if (f.type.startsWith('image/')) { toast('Images are not supported as project files'); continue; } try { p.files.push({ name: f.name, text: await extractText(f) }); } catch (er) { toast(er.message); } } ysave(); draw(); };
+    $('vbody').querySelectorAll('[data-pf]').forEach((b) => { b.onclick = () => { p.files.splice(Number(b.dataset.pf), 1); ysave(); draw(); }; });
+    $('vbody').querySelectorAll('[data-c]').forEach((e) => { e.onclick = () => { currentId = e.dataset.c; persist(); drawAll(); closeView(); }; });
+    $('pd').onclick = () => { projects = projects.filter((x) => x.id !== p.id); chats.forEach((c) => { if (c.project === p.id) delete c.project; }); ysave(); persist(); draw.pid = null; draw(); };
+  };
+  draw.pid = typeof openId === 'string' ? openId : null;
+  openView('Projects', '', draw); draw();
+}
+// Archive
+function viewArchive() {
+  const draw = () => {
+    const a = chats.filter((c) => c.archived);
+    $('vbody').innerHTML = a.length ? a.map((c) => '<div class="vcard"><div><b>' + esc(c.title) + '</b></div><div class="vbtns"><button class="ghost" data-un="' + c.id + '">Restore</button><button class="ghost" data-dl="' + c.id + '">Delete</button></div></div>').join('') : '<p class="small">No archived chats. Use the Ar button on a chat in the sidebar.</p>';
+    $('vbody').querySelectorAll('[data-un]').forEach((b) => { b.onclick = () => { chats.find((c) => c.id === b.dataset.un).archived = false; persist(); drawAll(); draw(); }; });
+    $('vbody').querySelectorAll('[data-dl]').forEach((b) => { b.onclick = () => { chats = chats.filter((c) => c.id !== b.dataset.dl); if (currentId === b.dataset.dl) currentId = null; persist(); drawAll(); draw(); }; });
+  };
+  openView('Archived chats', '', draw); draw();
+}
+// Settings additions: profile + privacy
+const sh = document.querySelector('#mSettings .sheet'); const pg = document.createElement('div'); pg.className = 'grp';
+pg.innerHTML = '<h3>Profile and privacy</h3><label><span>Your name (the AI will use it)</span><input id="pname" type="text" autocomplete="off"></label><p class="small">Account: there is no login. Everything is stored only in this phone browser. Keys never leave this phone except to the provider you choose.</p><button type="button" class="ghost" id="expData">Download all my data (JSON)</button><button type="button" class="danger" id="wipe">Erase all data on this phone</button><p class="small">Plan: Free. Notifications and paid subscriptions do not exist in this app.</p>';
+sh.insertBefore(pg, $('closeSettings'));
+$('pname').value = settings.profileName || ''; $('pname').oninput = () => { settings.profileName = $('pname').value.trim().slice(0, 40); persist(); };
+$('expData').onclick = () => { const blob = new Blob([JSON.stringify({ chats, memory, gpts, projects, settings: Object.assign({}, settings, { keys: '(hidden)', imgKey: '(hidden)', vidKey: '(hidden)' }) }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'yara-ai-data.json'; a.click(); };
+$('wipe').onclick = () => { if ($('wipe').dataset.s !== '1') { $('wipe').dataset.s = '1'; $('wipe').textContent = 'Sure? Tap again to erase everything'; return; } try { localStorage.clear(); } catch (e) {} location.reload(); };
+// Chat list: archive + hide archived
+drawList = function () {
+  const q = ($('search').value || '').toLowerCase(); const el = $('chatList'); el.innerHTML = '';
+  chats.filter((c) => !c.archived && (!q || c.title.toLowerCase().includes(q) || c.messages.some((m) => (m.content || '').toLowerCase().includes(q)))).forEach((c) => {
+    const d = document.createElement('div'); d.className = 'ci' + (c.id === currentId ? ' active' : '');
+    const s = document.createElement('span'); s.textContent = (c.project ? '\u25A0 ' : '') + c.title; d.appendChild(s);
+    const mk = (txt, title, fn) => { const b = document.createElement('button'); b.textContent = txt; b.title = title; b.onclick = (e) => { e.stopPropagation(); fn(); }; d.appendChild(b); };
+    mk('Aa', t('rename'), () => { const n = prompt(t('newName'), c.title); if (n && n.trim()) { c.title = n.trim().slice(0, 60); persist(); drawList(); } });
+    mk('Ar', 'Archive', () => { c.archived = true; if (currentId === c.id) currentId = null; persist(); drawAll(); toast('Archived'); });
+    mk('x', t('del'), () => { chats = chats.filter((k) => k.id !== c.id); if (currentId === c.id) currentId = null; persist(); drawAll(); });
+    d.onclick = () => { currentId = c.id; persist(); drawAll(); closeSide(); };
+    el.appendChild(d);
+  });
+};
+// md tables
+const _md = md;
+md = function (text) {
+  const tabs = [];
+  const re = /(^|\n)((?:\|[^\n]*\|[ \t]*\n?){2,})/g;
+  const pre = String(text).split('```').map((p, i) => i % 2 ? p : p.replace(re, (all, lead, blk) => { const rows = blk.trim().split('\n').filter((r) => !/^\|?[\s:|-]+\|?$/.test(r.trim()) || !/-/.test(r)); const cells = (r) => r.trim().replace(/^\||\|$/g, '').split('|').map((x) => inline(x.trim())); const h = '<div class="tw"><table><thead><tr>' + cells(rows[0]).map((x) => '<th>' + x + '</th>').join('') + '</tr></thead><tbody>' + rows.slice(1).map((r) => '<tr>' + cells(r).map((x) => '<td>' + x + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>'; tabs.push(h); return lead + '\n@@T' + (tabs.length - 1) + '@@\n'; })).join('```');
+  let out = _md(pre); tabs.forEach((h, i) => { out = out.replace(new RegExp('<p>@@T' + i + '@@</p>'), h).replace('@@T' + i + '@@', h); }); return out;
+};
+// highlight.js
+const hl = document.createElement('link'); hl.rel = 'stylesheet'; hl.href = 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css'; document.head.appendChild(hl);
+loadScript('https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js').catch(() => {});
+function hlAll() { if (window.hljs) document.querySelectorAll('#messages pre code:not([data-hl])').forEach((e) => { e.dataset.hl = '1'; try { hljs.highlightElement(e); } catch (x) {} }); }
+const _dm = drawMessages;
+drawMessages = function (k) {
+  _dm(k);
+  const w = document.querySelector('#messages .welcome');
+  if (w) {
+    w.querySelector('.cards').innerHTML = [['Create an image', 'img'], ['Search the web', 'web'], ['Analyze a file', 'file'], ['Write something', 'write'], ['Generate code', 'code'], ['Deep research', 'deep']].map((x) => '<div class="sc qa" data-q="' + x[1] + '">' + x[0] + '</div>').join('');
+    w.querySelector('p').textContent = settings.uiLang === 'hi' ? 'आज मैं तुम्हारी क्या मदद करूँ?' : 'How can I help you today?';
+    w.querySelectorAll('.qa').forEach((e) => { e.onclick = (ev) => { ev.stopPropagation(); const q = e.dataset.q; if (q === 'img') viewImage(); else if (q === 'web') { setMode('chat'); setWeb(true); $('input').focus(); } else if (q === 'file') viewFiles(); else if (q === 'write') newWith('writer', 'Write '); else if (q === 'code') viewCoding(); else if (q === 'deep') { setMode('chat'); setWeb(true); newWith('research', 'Research in depth, compare sources and summarize: '); } }; });
+  }
+  hlAll();
+};
+// dark by default (one-time)
+if (!load('yai3_dark_set', false)) { settings.dark = 'dark'; save('yai3_dark_set', true); persist(); }
+document.querySelector('#mSettings .sheet').style.paddingBottom = '40px';
 applyUI();
 
 </script>

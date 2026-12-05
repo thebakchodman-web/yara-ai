@@ -828,7 +828,7 @@ function viewArchive() {
 // Settings additions: profile + privacy
 const sh = document.querySelector('#mSettings .sheet'); const pg = document.createElement('div'); pg.className = 'grp';
 pg.innerHTML = '<h3>Profile and privacy</h3><label><span>Your name (the AI will use it)</span><input id="pname" type="text" autocomplete="off"></label><p class="small">Account: there is no login. Everything is stored only in this phone browser. Keys never leave this phone except to the provider you choose.</p><button type="button" class="ghost" id="expData">Download all my data (JSON)</button><button type="button" class="danger" id="wipe">Erase all data on this phone</button><p class="small">Plan: Free. Notifications and paid subscriptions do not exist in this app.</p>';
-sh.insertBefore(pg, $('closeSettings'));
+{ const cs = $('closeSettings'); if (cs.parentNode === sh) sh.insertBefore(pg, cs); else sh.insertBefore(pg, cs.parentNode.parentNode === sh ? cs.parentNode : null); }
 $('pname').value = settings.profileName || ''; $('pname').oninput = () => { settings.profileName = $('pname').value.trim().slice(0, 40); persist(); };
 $('expData').onclick = () => { const blob = new Blob([JSON.stringify({ chats, memory, gpts, projects, settings: Object.assign({}, settings, { keys: '(hidden)', imgKey: '(hidden)', vidKey: '(hidden)' }) }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'yara-ai-data.json'; a.click(); };
 $('wipe').onclick = () => { if ($('wipe').dataset.s !== '1') { $('wipe').dataset.s = '1'; $('wipe').textContent = 'Sure? Tap again to erase everything'; return; } try { localStorage.clear(); } catch (e) {} location.reload(); };

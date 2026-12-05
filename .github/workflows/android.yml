@@ -334,20 +334,43 @@ jobs:
               sp.save(f)
           print('splash files', glob.glob(res + '/drawable*/splash.png'))
           PY
-      - name: Build APK
+      - name: Build signed APK and AAB
+        env:
+          KS_B64: ${{ secrets.KS_B64 }}
+          KS_PASS: ${{ secrets.KS_PASS }}
         run: |
           cd cap/android
+          echo "$KS_B64" | base64 -d > app/release.jks
+          cat >> app/build.gradle <<'GRADLE'
+
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file('release.jks')
+                      storePassword System.getenv('KS_PASS')
+                      keyAlias 'yaraai'
+                      keyPassword System.getenv('KS_PASS')
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          GRADLE
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-          ls -la app/build/outputs/apk/debug/
+          ./gradlew assembleRelease bundleRelease --no-daemon
+          ls -la app/build/outputs/apk/release/ app/build/outputs/bundle/release/
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp cap/android/app/build/outputs/apk/debug/app-debug.apk Yara-AI.apk
+          cp cap/android/app/build/outputs/apk/release/app-release.apk Yara-AI.apk
+          cp cap/android/app/build/outputs/bundle/release/app-release.aab Yara-AI.aab
           ls -la Yara-AI.apk
           gh release delete apk-latest -y --cleanup-tag --repo ${{ github.repository }} || true
-          gh release create apk-latest Yara-AI.apk --title "Yara AI for Android" --notes "Install: download Yara-AI.apk, open it, allow install from this source." --repo ${{ github.repository }}
+          gh release create apk-latest Yara-AI.apk Yara-AI.aab --title "Yara AI for Android" --notes "Install: download Yara-AI.apk, open it, allow install from this source." --repo ${{ github.repository }}
       - uses: actions/upload-artifact@v4
         with:
           name: apk

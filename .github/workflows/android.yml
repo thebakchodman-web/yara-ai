@@ -360,6 +360,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: apk
+      - name: Get login token
+        run: |
+          curl -s -X POST "https://podkwuhfgkhljpttwqmn.supabase.co/auth/v1/token?grant_type=password" -H "apikey: sb_publishable_SzYMcsFZvJF95tvGEbvWTw_Un0q1Chd" -H "Content-Type: application/json" -d '{"email":"yaratest.qa+1@gmail.com","password":"Test#12345pw"}' > signup.json
+          echo "TOK=$(python3 -c "import json;print(json.load(open('signup.json')).get('access_token',''))")" >> $GITHUB_ENV
+          echo "RT=$(python3 -c "import json;print(json.load(open('signup.json')).get('refresh_token',''))")" >> $GITHUB_ENV
+          head -c 120 signup.json | sed 's/access_token":"[^"]*/access_token":"X/' > signup-head.txt
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -378,9 +384,6 @@ jobs:
             sleep 25
             adb exec-out screencap -p > app.png
             adb shell dumpsys window | grep -E "mCurrentFocus" | tee focus.txt
-            curl -s -X POST "https://podkwuhfgkhljpttwqmn.supabase.co/auth/v1/token?grant_type=password" -H "apikey: sb_publishable_SzYMcsFZvJF95tvGEbvWTw_Un0q1Chd" -H "Content-Type: application/json" -d '{"email":"yaratest.qa+1@gmail.com","password":"Test#12345pw"}' > signup.json
-            TOK=$(python3 -c "import json;print(json.load(open('signup.json')).get('access_token',''))")
-            RT=$(python3 -c "import json;print(json.load(open('signup.json')).get('refresh_token',''))")
             echo "token_len=${#TOK}" | tee tok.txt
             adb shell am start -a android.intent.action.VIEW -d "com.yara.ai://auth#access_token=${TOK}\&refresh_token=${RT}\&expires_in=3600\&token_type=bearer" com.yara.ai | tee deeplink.txt
             sleep 4
@@ -396,4 +399,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la *.png *.txt
-          gh release upload apk-latest splash.png#emulator-splash.png app.png#emulator-app.png deeplink-app.png#emulator-deeplink-login.png deeplink.txt tok.txt focus2.txt log.txt pkginfo.txt --clobber --repo ${{ github.repository }}
+          gh release upload apk-latest splash.png#emulator-splash.png app.png#emulator-app.png deeplink-app.png#emulator-deeplink-login.png deeplink.txt signup-head.txt tok.txt focus2.txt log.txt pkginfo.txt --clobber --repo ${{ github.repository }}

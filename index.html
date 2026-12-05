@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Yara AI</title>
+<meta name="theme-color" content="#212121">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#212121;color:#ececec;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif}
+#app{display:flex;height:100dvh}
+#side{width:270px;background:#171717;display:flex;flex-direction:column;padding:10px;gap:8px;flex-shrink:0}
+#chatList{flex:1;overflow:auto;display:flex;flex-direction:column;gap:2px}
+.chat-item{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:10px;cursor:pointer;font-size:14px;gap:6px}
+.chat-item span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.chat-item:hover,.chat-item.active{background:#2a2a2a}
+.chat-item button{background:none;border:0;color:#999;font-size:16px;cursor:pointer}
+.btn-new{background:#10a37f;color:#fff;border:0;border-radius:10px;padding:11px 14px;font-size:15px;cursor:pointer}
+.btn-side{background:#2a2a2a;color:#ececec;border:0;border-radius:10px;padding:11px 14px;font-size:14px;cursor:pointer;text-align:left}
+.btn-danger{background:transparent;color:#ff7b72;border:1px solid #5a2a2a;border-radius:10px;padding:10px 14px;cursor:pointer}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+header{display:none;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #2f2f2f}
+header button{background:none;border:0;color:#ececec;font-size:22px;padding:4px 8px}
+.title{font-weight:600}.title span{font-weight:400;font-size:12px;color:#9a9a9a;margin-left:6px}
+#messages{flex:1;overflow:auto;padding:18px 12px;scroll-behavior:smooth}
+.msg{max-width:760px;margin:0 auto 18px;display:flex;gap:10px}
+.msg.user{justify-content:flex-end}
+.bubble{line-height:1.6;font-size:16px;word-break:break-word;white-space:pre-wrap}
+.user .bubble{background:#2f2f2f;padding:10px 16px;border-radius:20px;max-width:85%}
+.bot .bubble{flex:1;min-width:0}
+.avatar{width:28px;height:28px;border-radius:50%;background:#10a37f;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex-shrink:0;margin-top:2px}
+pre{background:#0d0d0d;border-radius:10px;padding:12px;overflow:auto;white-space:pre;font-size:13.5px;margin:8px 0}
+code{font-family:ui-monospace,Menlo,Consolas,monospace}
+p code,.bubble>code{background:#0d0d0d;padding:1px 5px;border-radius:5px}
+.welcome{max-width:760px;margin:12vh auto 0;text-align:center}
+.welcome h1{font-size:28px;margin:0 0 6px}.welcome p{color:#9a9a9a;margin:0 0 20px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chip{background:#2a2a2a;border:1px solid #3a3a3a;color:#ececec;border-radius:14px;padding:10px 14px;font-size:14px;cursor:pointer}
+.err{color:#ff7b72}
+#form{display:flex;gap:8px;align-items:flex-end;max-width:760px;width:100%;margin:0 auto;padding:8px 12px 4px}
+#input{flex:1;background:#2f2f2f;color:#ececec;border:0;border-radius:24px;padding:13px 18px;font-size:16px;font-family:inherit;resize:none;max-height:160px;outline:none}
+#send{background:#fff;color:#000;border:0;border-radius:50%;width:44px;height:44px;font-size:18px;cursor:pointer;flex-shrink:0}
+#send:disabled{opacity:.4}
+.foot{text-align:center;font-size:11.5px;color:#8a8a8a;padding:2px 8px 10px}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:14px;z-index:20}
+#modal[hidden]{display:none}
+.card{background:#2a2a2a;border-radius:16px;padding:18px;width:100%;max-width:440px;max-height:92dvh;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.card h2{margin:0}.card label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:#cfcfcf}
+.card input,.card select,.card textarea{background:#171717;color:#ececec;border:1px solid #3a3a3a;border-radius:10px;padding:11px;font-size:16px;font-family:inherit}
+.small{font-size:12.5px;color:#9a9a9a;margin:0}.row{display:flex;justify-content:space-between;gap:8px}
+#keyHint a{color:#10a37f}
+#scrim{display:none}
+@media(max-width:760px){
+ #side{position:fixed;left:0;top:0;bottom:0;z-index:10;transform:translateX(-100%);transition:transform .2s}
+ #side.open{transform:none}
+ #scrim.open{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9}
+ header{display:flex}
+}
+:root{--accent:#10a37f}
+.btn-new,.avatar,.user .bubble{background:var(--accent)!important}
+.user .bubble{color:#fff}
+#modes{display:flex;gap:8px;max-width:760px;width:100%;margin:0 auto;padding:6px 12px 0}
+.mode{background:#2a2a2a;border:1px solid #3a3a3a;color:#ececec;border-radius:12px;padding:8px 14px;font-size:14px;cursor:pointer}
+.mode.on{border-color:var(--accent);background:#1d2f2a}
+.mode.call{margin-left:auto}.mode.live{background:#b3261e;border-color:#b3261e;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.6}}
+#themes{display:flex;gap:10px;flex-wrap:wrap}
+.sw{width:34px;height:34px;border-radius:50%;border:2px solid transparent;cursor:pointer}.sw.on{border-color:#fff}
+.bubble img,.bubble video{max-width:100%;border-radius:12px;display:block;margin-top:6px}
+#callOverlay{position:fixed;inset:0;background:#111;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px;text-align:center}
+#callOverlay[hidden]{display:none}
+#callOrb{width:150px;height:150px;border-radius:50%;background:var(--accent);transition:transform .2s}
+#callOrb.listen{animation:pulse 1s infinite;transform:scale(1.1)}#callOrb.speak{transform:scale(1.25)}
+#callStatus{font-size:18px}#callText{color:#9a9a9a;max-width:520px;max-height:30vh;overflow:auto}
+#callBtns{display:flex;gap:14px}
+#callBtns button{border:0;border-radius:30px;padding:14px 22px;font-size:16px;color:#fff;cursor:pointer;background:#2f2f2f}
+#callEnd{background:#b3261e!important}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <button id="newChat" class="btn-new">＋ नई चैट</button>
+    <div id="chatList"></div>
+    <button id="openSettings" class="btn-side">⚙ सेटिंग्स / API Key</button>
+  </aside>
+  <div id="scrim"></div>
+  <main>
+    <header>
+      <button id="menu" aria-label="menu">☰</button>
+      <div class="title">Yara AI <span id="modelTag"></span></div>
+      <button id="newChat2" aria-label="new chat">✎</button>
+    </header>
+    <div id="messages"></div>
+    <div id="modes"><button type="button" data-mode="chat" class="mode on" id="mChat">Chat</button><button type="button" data-mode="image" class="mode" id="mImg">Image</button><button type="button" data-mode="video" class="mode" id="mVid">Video</button><button type="button" id="callBtn" class="mode call">Call</button></div>
+    <form id="form">
+      <button id="micBtn" type="button" class="mode" aria-label="mic">Mic</button>
+      <textarea id="input" rows="1" placeholder="Yara AI से कुछ भी पूछो…"></textarea>
+      <button id="send" type="submit" aria-label="send">➤</button>
+    </form>
+    <div class="foot">AI गलती कर सकता है। ज़रूरी बातें खुद जाँच लो।</div>
+  </main>
+</div>
+<div id="modal" hidden>
+  <div class="card">
+    <h2>सेटिंग्स</h2>
+    <label><span data-i="lang">App language</span>
+      <select id="uiLang"></select>
+    </label>
+    <label><span data-i="theme">Theme color</span>
+      <div id="themes"></div>
+    </label>
+    <label>Provider
+      <select id="provider"></select>
+    </label>
+    <label>API Key <span id="keyHint"></span>
+      <input id="apiKey" type="password" autocomplete="off" placeholder="यहाँ Key paste करो">
+    </label>
+    <label>Model
+      <input id="model" type="text">
+    </label>
+    <label><span data-i="imgKey">Image: provider / key</span>
+      <select id="imgProv"></select>
+      <input id="imgKey" type="password" autocomplete="off" placeholder="Image API Key">
+    </label>
+    <label><span data-i="vidKey">Video: key / model</span>
+      <input id="vidKey" type="password" autocomplete="off" placeholder="Video API Key">
+      <input id="vidModel" type="text">
+    </label>
+    <p class="small">Key सिर्फ़ तुम्हारे फ़ोन के browser में सेव होती है और सीधे उसी provider को भेजी जाती है। वेबसाइट या कोड में कहीं नहीं लिखी जाती। "Free (बिना Key)" चुनो तो Key की ज़रूरत नहीं।</p>
+    <label>System prompt
+      <textarea id="sys" rows="3"></textarea>
+    </label>
+    <div class="row">
+      <button id="clearAll" class="btn-danger" type="button">सारी चैट मिटाओ</button>
+      <button id="closeSettings" class="btn-new" type="button">सेव करो</button>
+    </div>
+  </div>
+</div>
+<div id="callOverlay" hidden><div id="callOrb"></div><div id="callStatus"></div><div id="callText"></div><div id="callBtns"><button id="callTalk" type="button"></button><button id="callEnd" type="button"></button></div></div>
+<script>
+// Yara AI: static ChatGPT-style chat. No server. The API key lives only in this browser (localStorage).
+const PROVIDERS = {
+  free:       { name: 'Free (बिना Key)',        url: 'https://text.pollinations.ai/openai', model: 'openai', needsKey: false, hint: '' },
+  groq:       { name: 'Groq (free tier)',        url: 'https://api.groq.com/openai/v1/chat/completions', model: 'llama-3.3-70b-versatile', needsKey: true, hint: '(console.groq.com/keys)' },
+  gemini:     { name: 'Google Gemini (free tier)', url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-2.5-flash', needsKey: true, hint: '(aistudio.google.com/apikey)' },
+  openrouter: { name: 'OpenRouter (free models)', url: 'https://openrouter.ai/api/v1/chat/completions', model: 'meta-llama/llama-3.3-70b-instruct:free', needsKey: true, hint: '(openrouter.ai/keys)' },
+  openai:     { name: 'OpenAI (paid)',           url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini', needsKey: true, hint: '(platform.openai.com/api-keys)' },
+};
+const DEFAULT_SYS = 'You are Yara AI, a friendly, helpful assistant like ChatGPT. ALWAYS reply in the same language and script as the latest user message (English in, English out; Hindi in, Hindi out; Hinglish in, Hinglish out). Be clear and useful. Use code blocks for code.';
+
+const LANGS = {
+  en: { name: 'English', speech: 'en-IN', newChat: '＋ New chat', settings: 'Settings / API Key', ph: 'Ask Yara AI anything…', phImg: 'Describe the image…', phVid: 'Describe the video…', lang: 'App language', theme: 'Theme color', save: 'Save', clear: 'Delete all chats', sure: 'Sure? Tap again', hello: 'Hello, I am Yara AI', sub: 'Ask anything. Hindi, Hinglish or English.', foot: 'AI can make mistakes. Check important things.', listen: 'Listening…', think: 'Thinking…', speak: 'Speaking…', tap: 'Tap to talk', end: 'End call', imgKey: 'Image: provider / key', vidKey: 'Video: key / model', needKey: 'This needs an API key. Open Settings and paste it.', making: 'Creating…', nospeech: 'Voice input is not supported in this browser. Use Chrome.' },
+  hi: { name: 'हिन्दी', speech: 'hi-IN', newChat: '＋ नई चैट', settings: 'सेटिंग्स / API Key', ph: 'Yara AI से कुछ भी पूछो…', phImg: 'फोटो का वर्णन लिखो…', phVid: 'वीडियो का वर्णन लिखो…', lang: 'ऐप की भाषा', theme: 'थीम का रंग', save: 'सेव करो', clear: 'सारी चैट मिटाओ', sure: 'पक्का? फिर दबाओ', hello: 'नमस्ते, मैं Yara AI हूँ', sub: 'कुछ भी पूछो। हिंदी, Hinglish या English में।', foot: 'AI गलती कर सकता है। ज़रूरी बातें खुद जाँच लो।', listen: 'सुन रही हूँ…', think: 'सोच रही हूँ…', speak: 'बोल रही हूँ…', tap: 'बोलने के लिए दबाओ', end: 'कॉल खत्म करो', imgKey: 'फोटो: provider / key', vidKey: 'वीडियो: key / model', needKey: 'इसके लिए API Key चाहिए। सेटिंग्स में paste करो।', making: 'बना रही हूँ…', nospeech: 'इस browser में voice नहीं चलता। Chrome इस्तेमाल करो।' },
+  mr: { name: 'मराठी', speech: 'mr-IN', newChat: '＋ नवीन चॅट', settings: 'सेटिंग्ज / API Key', ph: 'Yara AI ला काहीही विचारा…', phImg: 'फोटोचे वर्णन लिहा…', phVid: 'व्हिडिओचे वर्णन लिहा…', lang: 'अ‍ॅपची भाषा', theme: 'थीम रंग', save: 'सेव्ह', clear: 'सर्व चॅट पुसा', sure: 'नक्की? पुन्हा दाबा', hello: 'नमस्कार, मी Yara AI', sub: 'काहीही विचारा.', foot: 'AI चुकू शकतो. महत्त्वाचे तपासा.', listen: 'ऐकत आहे…', think: 'विचार करत आहे…', speak: 'बोलत आहे…', tap: 'बोलण्यासाठी दाबा', end: 'कॉल संपवा', imgKey: 'फोटो: provider / key', vidKey: 'व्हिडिओ: key / model', needKey: 'API Key हवी. सेटिंग्जमध्ये paste करा.', making: 'बनवत आहे…', nospeech: 'Voice चालत नाही. Chrome वापरा.' },
+  bn: { name: 'বাংলা', speech: 'bn-IN', newChat: '＋ নতুন চ্যাট', settings: 'সেটিংস / API Key', ph: 'Yara AI-কে কিছু জিজ্ঞেস করুন…', phImg: 'ছবির বর্ণনা লিখুন…', phVid: 'ভিডিওর বর্ণনা লিখুন…', lang: 'অ্যাপের ভাষা', theme: 'থিমের রং', save: 'সেভ', clear: 'সব চ্যাট মুছুন', sure: 'নিশ্চিত? আবার চাপুন', hello: 'নমস্কার, আমি Yara AI', sub: 'যা খুশি জিজ্ঞেস করুন।', foot: 'AI ভুল করতে পারে।', listen: 'শুনছি…', think: 'ভাবছি…', speak: 'বলছি…', tap: 'বলতে চাপুন', end: 'কল শেষ', imgKey: 'ছবি: provider / key', vidKey: 'ভিডিও: key / model', needKey: 'API Key দরকার। সেটিংসে paste করুন।', making: 'বানাচ্ছি…', nospeech: 'Voice চলে না। Chrome ব্যবহার করুন।' },
+};
+const THEMES = { green: '#10a37f', blue: '#3b82f6', purple: '#8b5cf6', pink: '#ec4899', orange: '#f97316', red: '#ef4444' };
+const IMG_PROVIDERS = {
+  pollinations: { name: 'Pollinations (no key, may be busy)', needsKey: false },
+  pollinationsKey: { name: 'Pollinations (with key)', needsKey: true },
+  openai: { name: 'OpenAI Images (paid)', needsKey: true },
+};
+const t = (k) => (LANGS[settings.uiLang] && LANGS[settings.uiLang][k]) || LANGS.en[k];
+const $ = (id) => document.getElementById(id);
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+let chats = load('yai_chats', []);
+let currentId = load('yai_current', null);
+let settings = Object.assign({ provider: 'free', keys: {}, models: {}, sys: DEFAULT_SYS, uiLang: 'hi', theme: 'green', imgProv: 'pollinations', imgKey: '', vidKey: '', vidModel: 'wan-2.2-fast' }, load('yai_settings', {}));
+let mode = 'chat';
+let busy = false;
+
+const cur = () => chats.find((c) => c.id === currentId);
+const persist = () => { save('yai_chats', chats.map((c) => Object.assign({}, c, { messages: c.messages.map((m) => (m.media && (m.media.url.startsWith('blob:') || m.media.url.startsWith('data:'))) ? { role: m.role, content: '[media not saved]' } : m) }))); save('yai_current', currentId); };
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+function render(text) {
+  // minimal markdown: ``` code blocks, `inline`, **bold**
+  const parts = text.split(/```/);
+  return parts.map((p, i) => {
+    if (i % 2 === 1) { const body = p.replace(/^[^\n]*\n/, ''); return '<pre><code>' + esc(body.replace(/\n$/, '')) + '</code></pre>'; }
+    return esc(p).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  }).join('');
+}
+
+function drawList() {
+  const el = $('chatList'); el.innerHTML = '';
+  chats.forEach((c) => {
+    const d = document.createElement('div'); d.className = 'chat-item' + (c.id === currentId ? ' active' : '');
+    const s = document.createElement('span'); s.textContent = c.title; d.appendChild(s);
+    const x = document.createElement('button'); x.textContent = '✕'; x.setAttribute('aria-label', 'delete');
+    x.onclick = (e) => { e.stopPropagation(); chats = chats.filter((k) => k.id !== c.id); if (currentId === c.id) currentId = chats[0] ? chats[0].id : null; persist(); drawAll(); };
+    d.appendChild(x);
+    d.onclick = () => { currentId = c.id; persist(); drawAll(); closeSide(); };
+    el.appendChild(d);
+  });
+}
+function bubble(role, html, extra) {
+  const m = document.createElement('div'); m.className = 'msg ' + (role === 'user' ? 'user' : 'bot');
+  if (role !== 'user') { const a = document.createElement('div'); a.className = 'avatar'; a.textContent = 'Y'; m.appendChild(a); }
+  const b = document.createElement('div'); b.className = 'bubble' + (extra ? ' ' + extra : ''); b.innerHTML = html; m.appendChild(b);
+  $('messages').appendChild(m); return b;
+}
+function drawMessages() {
+  const box = $('messages'); box.innerHTML = '';
+  const c = cur();
+  if (!c || c.messages.length === 0) {
+    const w = document.createElement('div'); w.className = 'welcome';
+    w.innerHTML = '<h1>' + t('hello') + '</h1><p>' + t('sub') + '</p>';
+    const chips = document.createElement('div'); chips.className = 'chips';
+    ['Instagram reel का आइडिया दो', 'एक छोटी कहानी सुनाओ', 'Python आसान भाषा में सिखाओ', 'English बोलना कैसे सीखें?'].forEach((t) => {
+      const b = document.createElement('button'); b.className = 'chip'; b.textContent = t; b.onclick = () => send(t); chips.appendChild(b);
+    });
+    w.appendChild(chips); box.appendChild(w); return;
+  }
+  c.messages.forEach((m) => { const b = bubble(m.role, m.role === 'user' ? esc(m.content) : render(m.content), m.error ? 'err' : ''); if (m.media) addMedia(b, m.media); });
+  box.scrollTop = box.scrollHeight;
+}
+function addMedia(b, m) {
+  const el = document.createElement(m.type === 'video' ? 'video' : 'img');
+  if (m.type === 'video') { el.controls = true; el.playsInline = true; } else { el.alt = 'generated'; }
+  el.src = m.url; b.appendChild(el);
+}
+function drawAll() { drawList(); drawMessages(); const p = PROVIDERS[settings.provider]; $('modelTag').textContent = (settings.models[settings.provider] || p.model); }
+function closeSide() { $('side').classList.remove('open'); $('scrim').classList.remove('open'); }
+function newChat() { currentId = null; persist(); drawAll(); closeSide(); $('input').focus(); }
+
+async function send(text) {
+  text = (text || '').trim(); if (!text || busy) return;
+  const p = PROVIDERS[settings.provider]; const key = settings.keys[settings.provider] || '';
+  let c = cur();
+  if (!c) { c = { id: String(Date.now()), title: text.slice(0, 40), messages: [] }; chats.unshift(c); currentId = c.id; }
+  c.messages.push({ role: 'user', content: text }); persist(); drawAll();
+  $('input').value = ''; autosize();
+  if (mode !== 'chat') { await makeMedia(c, text); return; }
+  if (p.needsKey && !key) { c.messages.push({ role: 'assistant', content: 'इस provider के लिए API Key चाहिए। सेटिंग्स में Key paste करो, या "Free (बिना Key)" चुनो।', error: true }); persist(); drawAll(); return; }
+  busy = true; $('send').disabled = true;
+  const out = bubble('assistant', '…'); let acc = '';
+  const history = c.messages.filter((m) => !m.error).slice(-20).map((m) => ({ role: m.role, content: m.content }));
+  try {
+    const headers = { 'Content-Type': 'application/json' }; if (key) headers.Authorization = 'Bearer ' + key;
+    const res = await fetch(p.url, { method: 'POST', headers, body: JSON.stringify({ model: settings.models[settings.provider] || p.model, stream: true, messages: [{ role: 'system', content: settings.sys || DEFAULT_SYS }, ...history] }) });
+    if (!res.ok) { let t = ''; try { t = (await res.text()).slice(0, 200); } catch {} throw new Error('Error ' + res.status + (res.status === 401 ? ' (Key गलत है)' : res.status === 429 ? ' (limit पूरी, थोड़ी देर बाद try करो)' : '') + ' ' + t); }
+    const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true }); const lines = buf.split('\n'); buf = lines.pop();
+      for (const ln of lines) {
+        const s = ln.trim(); if (!s.startsWith('data:')) continue; const d = s.slice(5).trim(); if (d === '[DONE]') continue;
+        try { const j = JSON.parse(d); const t = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content; if (t) { acc += t; out.innerHTML = render(acc); $('messages').scrollTop = $('messages').scrollHeight; } } catch {}
+      }
+    }
+    if (!acc.trim()) throw new Error('खाली जवाब आया, फिर से भेजो');
+    c.messages.push({ role: 'assistant', content: acc });
+  } catch (e) {
+    c.messages.push({ role: 'assistant', content: (acc ? acc + '\n\n' : '') + '⚠ ' + (e.message || 'नेटवर्क में दिक्कत'), error: true });
+  }
+  busy = false; $('send').disabled = false; persist(); drawAll();
+}
+
+async function makeMedia(c, prompt) {
+  busy = true; $('send').disabled = true;
+  const out = bubble('assistant', esc(t('making')));
+  try {
+    if (mode === 'image') {
+      let url;
+      if (settings.imgProv === 'openai') {
+        if (!settings.imgKey) throw new Error(t('needKey'));
+        const r = await fetch('https://api.openai.com/v1/images/generations', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + settings.imgKey }, body: JSON.stringify({ model: 'gpt-image-1-mini', prompt, size: '1024x1024' }) });
+        if (!r.ok) throw new Error('Error ' + r.status);
+        const j = await r.json(); const d = j.data && j.data[0]; url = d.url || ('data:image/png;base64,' + d.b64_json);
+      } else if (settings.imgProv === 'pollinationsKey') {
+        if (!settings.imgKey) throw new Error(t('needKey'));
+        url = 'https://gen.pollinations.ai/image/' + encodeURIComponent(prompt) + '?width=768&height=768&key=' + encodeURIComponent(settings.imgKey);
+      } else {
+        url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) + '?width=768&height=768&nologo=true&seed=' + Math.floor(Math.random() * 1e6);
+      }
+      await new Promise((ok, no) => { const im = new Image(); im.onload = ok; im.onerror = () => no(new Error('Image service busy or key invalid. Try again.')); im.src = url; });
+      c.messages.push({ role: 'assistant', content: '', media: { type: 'image', url: url.startsWith('data:') ? url : url } });
+    } else {
+      if (!settings.vidKey) throw new Error(t('needKey'));
+      const url = 'https://gen.pollinations.ai/video/' + encodeURIComponent(prompt) + '?model=' + encodeURIComponent(settings.vidModel || 'wan-2.2-fast') + '&key=' + encodeURIComponent(settings.vidKey);
+      const r = await fetch(url); if (!r.ok) throw new Error('Video error ' + r.status);
+      const blob = await r.blob(); const obj = URL.createObjectURL(blob);
+      c.messages.push({ role: 'assistant', content: '', media: { type: 'video', url: obj } });
+    }
+  } catch (e) { c.messages.push({ role: 'assistant', content: '⚠ ' + (e.message || 'error'), error: true }); }
+  busy = false; $('send').disabled = false; persist(); drawAll();
+}
+function autosize() { const i = $('input'); i.style.height = 'auto'; i.style.height = Math.min(i.scrollHeight, 160) + 'px'; }
+function fillSettings() {
+  const sel = $('provider'); sel.innerHTML = '';
+  Object.entries(PROVIDERS).forEach(([k, v]) => { const o = document.createElement('option'); o.value = k; o.textContent = v.name; sel.appendChild(o); });
+  sel.value = settings.provider; showProvider(); $('sys').value = settings.sys;
+  const ul = $('uiLang'); ul.innerHTML = ''; Object.entries(LANGS).forEach(([k, v]) => { const o = document.createElement('option'); o.value = k; o.textContent = v.name; ul.appendChild(o); }); ul.value = settings.uiLang;
+  const ip = $('imgProv'); ip.innerHTML = ''; Object.entries(IMG_PROVIDERS).forEach(([k, v]) => { const o = document.createElement('option'); o.value = k; o.textContent = v.name; ip.appendChild(o); }); ip.value = settings.imgProv;
+  $('imgKey').value = settings.imgKey || ''; $('vidKey').value = settings.vidKey || ''; $('vidModel').value = settings.vidModel || '';
+  drawThemes();
+}
+function showProvider() {
+  const k = $('provider').value, p = PROVIDERS[k];
+  $('apiKey').value = settings.keys[k] || ''; $('apiKey').disabled = !p.needsKey; $('apiKey').placeholder = p.needsKey ? 'यहाँ Key paste करो' : 'Key की ज़रूरत नहीं';
+  $('model').value = settings.models[k] || p.model; $('keyHint').textContent = p.hint;
+}
+function saveSettings() {
+  const k = $('provider').value; settings.provider = k;
+  settings.keys[k] = $('apiKey').value.trim(); settings.models[k] = $('model').value.trim() || PROVIDERS[k].model;
+  settings.sys = $('sys').value.trim() || DEFAULT_SYS; settings.uiLang = $('uiLang').value; settings.imgProv = $('imgProv').value; settings.imgKey = $('imgKey').value.trim(); settings.vidKey = $('vidKey').value.trim(); settings.vidModel = $('vidModel').value.trim() || 'wan-2.2-fast'; save('yai_settings', settings); // ---- Mic dictation: tap, speak, text lands in the box (then press send) ----
+$('micBtn').onclick = () => {
+  if (!SR) { alert(t('nospeech')); return; }
+  const r = new SR(); r.lang = LANGS[settings.uiLang].speech; r.interimResults = true; r.continuous = false;
+  const b = $('micBtn'); b.classList.add('live'); const base = $('input').value ? $('input').value + ' ' : '';
+  r.onresult = (e) => { let tx = ''; for (let i = 0; i < e.results.length; i++) tx += e.results[i][0].transcript; $('input').value = base + tx; autosize(); };
+  r.onend = () => { b.classList.remove('live'); };
+  r.onerror = () => { b.classList.remove('live'); };
+  try { r.start(); } catch (e) {}
+};
+applyUI();
+  $('modal').hidden = true; drawAll();
+}
+$('provider').onchange = showProvider;
+$('openSettings').onclick = () => { fillSettings(); $('modal').hidden = false; closeSide(); };
+$('closeSettings').onclick = saveSettings;
+$('clearAll').onclick = () => { if ($('clearAll').dataset.arm) { chats = []; currentId = null; persist(); delete $('clearAll').dataset.arm; $('clearAll').textContent = t('clear'); $('modal').hidden = true; drawAll(); } else { $('clearAll').dataset.arm = '1'; $('clearAll').textContent = t('sure'); } };
+$('newChat').onclick = newChat; $('newChat2').onclick = newChat;
+$('menu').onclick = () => { $('side').classList.add('open'); $('scrim').classList.add('open'); }; $('scrim').onclick = closeSide;
+$('form').onsubmit = (e) => { e.preventDefault(); send($('input').value); };
+$('input').addEventListener('input', autosize);
+$('input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 760) { e.preventDefault(); send($('input').value); } });
+
+function drawThemes() {
+  const el = $('themes'); el.innerHTML = '';
+  Object.entries(THEMES).forEach(([k, c]) => { const d = document.createElement('div'); d.className = 'sw' + (settings.theme === k ? ' on' : ''); d.style.background = c; d.onclick = () => { settings.theme = k; save('yai_settings', settings); applyUI(); drawThemes(); }; el.appendChild(d); });
+}
+function applyUI() {
+  document.documentElement.style.setProperty('--accent', THEMES[settings.theme] || THEMES.green);
+  document.documentElement.lang = settings.uiLang;
+  $('newChat').textContent = t('newChat'); $('openSettings').textContent = t('settings'); $('closeSettings').textContent = t('save'); $('clearAll').textContent = t('clear');
+  document.querySelector('.foot').textContent = t('foot');
+  document.querySelectorAll('[data-i]').forEach((e) => { e.textContent = t(e.dataset.i); });
+  $('input').placeholder = mode === 'image' ? t('phImg') : mode === 'video' ? t('phVid') : t('ph');
+  $('callTalk').textContent = t('tap'); $('callEnd').textContent = t('end');
+  drawAll();
+}
+document.querySelectorAll('.mode[data-mode]').forEach((b) => { b.onclick = () => { mode = b.dataset.mode; document.querySelectorAll('.mode[data-mode]').forEach((x) => x.classList.toggle('on', x === b)); applyUI(); }; });
+
+// ---- Voice call: tap to talk, app answers by voice ----
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let callOn = false, rec = null;
+function setCall(state, text) { $('callStatus').textContent = state; if (text !== undefined) $('callText').textContent = text; }
+function speakText(txt, done) {
+  const clean = txt.replace(/```[\s\S]*?```/g, ' ').replace(/[*`#_>]/g, '').slice(0, 900);
+  const u = new SpeechSynthesisUtterance(clean);
+  u.lang = /[\u0900-\u097F]/.test(clean) ? 'hi-IN' : (/[\u0980-\u09FF]/.test(clean) ? 'bn-IN' : 'en-IN');
+  const vs = speechSynthesis.getVoices(); const v = vs.find((x) => x.lang === u.lang) || vs.find((x) => x.lang.startsWith(u.lang.slice(0, 2)));
+  if (v) u.voice = v;
+  u.onend = done; u.onerror = done; $('callOrb').className = 'speak'; speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+function listen() {
+  if (!callOn) return;
+  if (!SR) { setCall(t('nospeech')); return; }
+  rec = new SR(); rec.lang = LANGS[settings.uiLang].speech; rec.interimResults = true; rec.continuous = false;
+  let finalText = '';
+  $('callOrb').className = 'listen'; setCall(t('listen'), '');
+  rec.onresult = (e) => { let tx = ''; for (let i = 0; i < e.results.length; i++) tx += e.results[i][0].transcript; finalText = tx; $('callText').textContent = tx; };
+  rec.onerror = () => { $('callOrb').className = ''; setCall(t('tap')); };
+  rec.onend = async () => {
+    if (!callOn) return;
+    if (!finalText.trim()) { $('callOrb').className = ''; setCall(t('tap')); return; }
+    $('callOrb').className = ''; setCall(t('think'));
+    const reply = await voiceSend(finalText);
+    if (!callOn) return;
+    $('callText').textContent = reply; setCall(t('speak'));
+    speakText(reply, () => { $('callOrb').className = ''; if (callOn) listen(); });
+  };
+  try { rec.start(); } catch (e) {}
+}
+async function voiceSend(text) {
+  const p = PROVIDERS[settings.provider]; const key = settings.keys[settings.provider] || '';
+  let c = cur(); if (!c) { c = { id: String(Date.now()), title: text.slice(0, 40), messages: [] }; chats.unshift(c); currentId = c.id; }
+  c.messages.push({ role: 'user', content: text });
+  let acc = '';
+  try {
+    if (p.needsKey && !key) throw new Error(t('needKey'));
+    const history = c.messages.filter((m) => !m.error && m.content).slice(-20).map((m) => ({ role: m.role, content: m.content }));
+    const headers = { 'Content-Type': 'application/json' }; if (key) headers.Authorization = 'Bearer ' + key;
+    const res = await fetch(p.url, { method: 'POST', headers, body: JSON.stringify({ model: settings.models[settings.provider] || p.model, messages: [{ role: 'system', content: (settings.sys || DEFAULT_SYS) + ' This is a spoken phone call: answer in 1 to 3 short sentences.' }, ...history] }) });
+    if (!res.ok) throw new Error('Error ' + res.status);
+    const j = await res.json(); acc = (j.choices[0].message.content || '').trim();
+    if (!acc) throw new Error('empty');
+    c.messages.push({ role: 'assistant', content: acc });
+  } catch (e) { acc = e.message; c.messages.push({ role: 'assistant', content: '⚠ ' + acc, error: true }); }
+  persist(); drawAll(); return acc;
+}
+$('callBtn').onclick = () => { callOn = true; $('callOverlay').hidden = false; $('callBtn').classList.add('live'); speechSynthesis.getVoices(); listen(); };
+$('callTalk').onclick = () => { speechSynthesis.cancel(); listen(); };
+$('callEnd').onclick = () => { callOn = false; try { rec && rec.abort(); } catch (e) {} speechSynthesis.cancel(); $('callOverlay').hidden = true; $('callBtn').classList.remove('live'); };
+// ---- Mic dictation: tap, speak, text lands in the box (then press send) ----
+$('micBtn').onclick = () => {
+  if (!SR) { alert(t('nospeech')); return; }
+  const r = new SR(); r.lang = LANGS[settings.uiLang].speech; r.interimResults = true; r.continuous = false;
+  const b = $('micBtn'); b.classList.add('live'); const base = $('input').value ? $('input').value + ' ' : '';
+  r.onresult = (e) => { let tx = ''; for (let i = 0; i < e.results.length; i++) tx += e.results[i][0].transcript; $('input').value = base + tx; autosize(); };
+  r.onend = () => { b.classList.remove('live'); };
+  r.onerror = () => { b.classList.remove('live'); };
+  try { r.start(); } catch (e) {}
+};
+applyUI();
+
+</script>
+</body>
+</html>

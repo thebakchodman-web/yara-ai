@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Get Yara AI</title><meta name="theme-color" content="#0d0d0d">
+<style>body{margin:0;background:#0d0d0d;color:#ececec;font-family:system-ui,sans-serif}.w{max-width:560px;margin:0 auto;padding:36px 20px 60px;text-align:center}.logo{width:84px;height:84px;border-radius:24px;background:linear-gradient(135deg,#6366f1,#a855f7);display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;margin:10px auto 16px;color:#fff}h1{font-size:30px;margin:6px 0}p{color:#a8a8a8;line-height:1.5}.btn{display:block;width:100%;box-sizing:border-box;padding:15px;border-radius:30px;font-size:16px;font-weight:600;border:1px solid #333;background:#1a1a1a;color:#ececec;text-decoration:none;margin:10px 0;cursor:pointer}.pri{background:#ececec;color:#111;border-color:#ececec}.dis{opacity:.5;cursor:not-allowed}.card{background:#171717;border:1px solid #2b2b2b;border-radius:16px;padding:16px 18px;margin:18px 0;text-align:left}ol{padding-left:20px;line-height:1.7;color:#cfcfcf;margin:8px 0}li b{color:#fff}.f{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:18px 0}.f div{background:#171717;border:1px solid #2b2b2b;border-radius:12px;padding:10px;font-size:13px;color:#cfcfcf}small{color:#777}</style></head><body><div class="w">
+<div class="logo">Y</div><h1>Yara AI</h1><p>A free AI chat assistant in Hindi, Hinglish and English. Chat, ask about files, search the web with sources, talk by voice, and keep your chats in your account.</p>
+<a class="btn pri" id="open" href="./">Open Yara AI</a>
+<button class="btn" id="inst">Install on this phone</button>
+<div class="card"><b>Install on Android (Chrome)</b><ol><li>Open this page in <b>Chrome</b>.</li><li>Tap the <b>Install on this phone</b> button above. If nothing pops up, tap the <b>three dots</b> at the top right.</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li><li>Open <b>Yara AI</b> from your home screen. It runs full screen like a normal app.</li></ol></div>
+<div class="card"><b>iPhone (Safari)</b><ol><li>Open the app link in Safari.</li><li>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</li></ol></div>
+<a class="btn dis" id="apk" aria-disabled="true">Android APK: coming soon</a><small id="apkn">The APK file is not ready yet. The install steps above work today.</small>
+<div class="f"><div>Free cloud AI</div><div>Login with GitHub or email</div><div>Chats saved to your account</div><div>Files, web search, voice</div></div>
+<small>Free to use. AI can make mistakes.</small></div>
+<script>let dp=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e});
+document.getElementById('inst').onclick=async()=>{if(dp){dp.prompt();await dp.userChoice;dp=null}else alert('Open this page in Chrome, tap the three dots, then Install app / Add to Home screen.')};
+if(window.matchMedia('(display-mode: standalone)').matches)document.getElementById('inst').textContent='Already installed';
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>

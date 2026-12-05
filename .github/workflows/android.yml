@@ -384,13 +384,17 @@ jobs:
             RT=$(python3 -c "import json;print(json.load(open('signup.json')).get('refresh_token',''))")
             echo "token_len=${#TOK}" | tee tok.txt
             adb shell am start -a android.intent.action.VIEW -d "com.yara.ai://auth#access_token=${TOK}\&refresh_token=${RT}\&expires_in=3600\&token_type=bearer" com.yara.ai | tee deeplink.txt
-            sleep 15
+            sleep 4
+            adb exec-out screencap -p > deeplink-early.png
+            sleep 12
             adb exec-out screencap -p > deeplink-app.png
             adb shell dumpsys window | grep -E "mCurrentFocus" | tee focus2.txt
             adb shell pm list packages | grep yara | tee pkg.txt
+            adb logcat -d | grep -iE 'capacitor|chromium|yara|appUrlOpen|Console' | tail -80 > log.txt
+            adb shell dumpsys package com.yara.ai | grep -A3 -i 'com.yara.ai' | head -30 > pkginfo.txt
       - name: Upload test screenshots
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la *.png *.txt
-          gh release upload apk-latest splash.png#emulator-splash.png app.png#emulator-app.png deeplink-app.png#emulator-deeplink-login.png --clobber --repo ${{ github.repository }}
+          gh release upload apk-latest splash.png#emulator-splash.png app.png#emulator-app.png deeplink-app.png#emulator-deeplink-login.png deeplink.txt tok.txt focus2.txt log.txt pkginfo.txt --clobber --repo ${{ github.repository }}

@@ -772,7 +772,7 @@ const _send = send;
 send = async function (text, opts) {
   text = (text || '').trim();
   const LIVE_RE = /(news|khabar|खबर|समाचार|score|live|price|rate|bhav|भाव|सोना|gold|silver|चांदी|petrol|diesel|weather|mausam|मौसम|बारिश|today|aaj|आज|latest|अभी|stock|share|sensex|nifty|cricket|match|ipl|election|चुनाव)/i;
-  if ((webOn || LIVE_RE.test(text)) && text && !busy && mode === 'chat') {
+  if ((webOn || (settings.provider !== 'cloud' && LIVE_RE.test(text))) && text && !busy && mode === 'chat') {
     toast('Searching the web...'); const r = await webSearch(text); let c = cur();
     window.__webCtx = r.length ? '\n\n[LIVE WEB SEARCH RESULTS (fresh from the internet, use these as sources and cite them as [1], [2]):\n' + r.map((x, i) => '[' + (i + 1) + '] ' + x.title + ' (' + x.url + '): ' + x.text).join('\n') + ']' : '\n\n[A live web search was performed and found nothing relevant. Say so honestly and answer from your own knowledge, marking it as possibly outdated.]';
     window.__webSrc = r;
@@ -1214,4 +1214,4 @@ document.addEventListener('click', (e) => { const rb = e.target.closest && e.tar
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
-                                                                                                         </html>
+   </html>

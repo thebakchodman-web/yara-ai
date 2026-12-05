@@ -432,7 +432,7 @@ async function streamChat(c, onDelta, signal) {
   if (!p.needsKey && c.messages.some((m) => m.images && m.images.length)) throw new Error(t('imgOnly'));
   const headers = { 'Content-Type': 'application/json' }; if (key) headers.Authorization = 'Bearer ' + key;
   const res = await fetch(p.url, { method: 'POST', headers, signal, body: JSON.stringify({ model: settings.models[settings.provider] || p.model, stream: true, temperature: Number(settings.temp), messages: apiMessages(c) }) });
-  if (!res.ok) { let tx = ''; try { tx = (await res.text()).slice(0, 160); } catch (e) {} if (res.status === 402 || /FREE_LIMIT/.test(tx)) throw new Error(t('freeLimit')); throw new Error('Error ' + res.status + (res.status === 401 ? ' (wrong key)' : res.status === 429 ? ' (limit reached, try later)' : '') + ' ' + tx); }
+  if (!res.ok) { let tx = ''; try { tx = (await res.text()).slice(0, 400); } catch (e) {} if (res.status === 402 || /FREE_LIMIT/.test(tx)) { const er = new Error(t('freeLimit')); const mm = tx.match(/Retry after (\d+)s/); er.freeWait = mm ? Math.min(Number(mm[1]) + 1, 60) : 46; throw er; } if (res.status >= 500 || res.status === 429 && !settings.keys[settings.provider]) { const er = new Error('Error ' + res.status + ' ' + tx); er.busy = true; throw er; } throw new Error('Error ' + res.status + (res.status === 401 ? ' (wrong key)' : res.status === 429 ? ' (limit reached, try later)' : '') + ' ' + tx); }
   const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '', acc = '';
   for (;;) {
     const r = await reader.read(); if (r.done) break;
@@ -877,6 +877,21 @@ document.querySelector('#mSettings .sheet').style.paddingBottom = '40px';
 applyUI();
 
 
+
+// auto-wait and retry for free no-key mode
+const _streamChat = streamChat;
+streamChat = async function (c, onDelta, signal) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (let a = 0; a < 4; a++) {
+    try { return await _streamChat(c, onDelta, signal); }
+    catch (e) {
+      if (signal && signal.aborted) throw e;
+      if (e.freeWait && a < 3) { for (let s = e.freeWait; s > 0; s--) { onDelta('\u23F3 Free mode: your turn comes in ' + s + 's. I will answer automatically. (A free Gemini or Groq key in Settings removes this wait.)'); await sleep(1000); if (signal && signal.aborted) { const ab = new Error('aborted'); ab.name = 'AbortError'; throw ab; } } continue; }
+      if ((e.busy || /Empty reply|Failed to fetch|NetworkError/.test(e.message || '')) && a < 3) { onDelta('\u23F3 Server is busy, trying again...'); await sleep(3000); continue; }
+      throw e;
+    }
+  }
+};
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>

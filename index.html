@@ -892,6 +892,131 @@ streamChat = async function (c, onDelta, signal) {
     }
   }
 };
+
+// ================= Stage 2: accounts, cloud sync, server-side AI =================
+const SU = 'https://podkwuhfgkhljpttwqmn.supabase.co', SP = 'sb_publishable_SzYMcsFZvJF95tvGEbvWTw_Un0q1Chd';
+const AUTH_PROVIDERS = { github: true, google: false, twitter: false };
+let sess = load('yai4_sess', null);
+function setSess(s) { sess = s; save('yai4_sess', s); }
+function gt(path, body, method, tok) { return fetch(SU + path, { method: method || 'POST', headers: Object.assign({ apikey: SP, 'Content-Type': 'application/json' }, tok ? { Authorization: 'Bearer ' + tok } : {}), body: body ? JSON.stringify(body) : undefined }); }
+function adopt(d) { setSess({ access_token: d.access_token, refresh_token: d.refresh_token, expires_at: d.expires_at || (Math.floor(Date.now() / 1000) + (d.expires_in || 3600)), user: d.user || (sess && sess.user) }); }
+async function getToken() {
+  if (!sess) return null;
+  if (sess.expires_at - 60 < Date.now() / 1000) {
+    try { const r = await gt('/auth/v1/token?grant_type=refresh_token', { refresh_token: sess.refresh_token }); if (r.ok) adopt(await r.json()); else { setSess(null); showAuth(); return null; } } catch (e) { return sess.access_token; }
+  }
+  return sess.access_token;
+}
+PROVIDERS.cloud = { name: 'Yara Cloud AI (free, needs login)', url: SU + '/functions/v1/ai', model: 'cloud', needsKey: false, hint: '' };
+
+const authCss = document.createElement('style');
+authCss.textContent = '#authOv{position:fixed;inset:0;z-index:9999;background:#0d0d0d;color:#ececec;display:flex;align-items:center;justify-content:center;overflow:auto;padding:20px}#authOv .card{width:100%;max-width:380px;text-align:center}#authOv .logo{width:56px;height:56px;border-radius:16px;background:linear-gradient(135deg,#6366f1,#a855f7);display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:700;margin:0 auto 14px;color:#fff}#authOv h1{font-size:24px;margin:0 0 4px}#authOv p.sub{color:#9a9a9a;margin:0 0 20px;font-size:14px}#authOv button.ab{width:100%;padding:13px;border-radius:26px;border:1px solid #3a3a3a;background:#1a1a1a;color:#ececec;font-size:15px;margin:6px 0;cursor:pointer}#authOv button.ab:disabled{opacity:.45;cursor:not-allowed}#authOv button.pri{background:#ececec;color:#111;border-color:#ececec}#authOv input{width:100%;box-sizing:border-box;padding:13px 16px;border-radius:26px;border:1px solid #3a3a3a;background:#161616;color:#ececec;font-size:15px;margin:6px 0}#authOv .or{color:#777;font-size:12px;margin:12px 0}#authOv .err{color:#ff6b6b;font-size:13px;min-height:18px;margin:4px 0}#authOv .small{font-size:12px;color:#888;margin-top:2px}#authOv a{color:#9aa4ff;cursor:pointer;font-size:13px}#authOv .row{display:flex;gap:8px}#authOv .row button{flex:1}';
+document.head.appendChild(authCss);
+const authOv = document.createElement('div'); authOv.id = 'authOv'; authOv.hidden = true;
+authOv.innerHTML = '<div class="card"><div class="logo">Y</div><h1>Welcome to Yara AI</h1><p class="sub">Log in to save chats and use the free cloud AI</p>' +
+  '<button class="ab" id="aGithub" type="button">Continue with GitHub</button>' +
+  '<button class="ab" id="aGoogle" type="button" disabled>Continue with Google (unavailable)</button>' +
+  '<button class="ab" id="aX" type="button" disabled>Continue with X (unavailable)</button>' +
+  '<div class="or">OR</div><input id="aEmail" type="email" placeholder="Email address" autocomplete="email"><input id="aPass" type="password" placeholder="Password (min 6 characters)" autocomplete="current-password">' +
+  '<div class="err" id="aErr"></div><div class="row"><button class="ab pri" id="aLogin" type="button">Log in</button><button class="ab" id="aSignup" type="button">Sign up</button></div>' +
+  '<button class="ab" id="aPhone" type="button" disabled>Continue with phone (unavailable)</button><div class="small">Phone login needs a paid SMS service, so it is switched off.</div>' +
+  '<div style="margin-top:14px"><a id="aGuest">Continue without account (limited free mode)</a></div></div>';
+document.body.appendChild(authOv);
+function showAuth() { $('aErr').textContent = ''; authOv.hidden = false; }
+function hideAuth() { authOv.hidden = true; }
+$('aGithub').onclick = () => { location.href = SU + '/auth/v1/authorize?provider=github&redirect_to=' + encodeURIComponent(location.origin + location.pathname); };
+async function emailAuth(kind) {
+  const email = $('aEmail').value.trim(), pw = $('aPass').value; const er = $('aErr');
+  if (!email || pw.length < 6) { er.textContent = 'Enter email and a password of 6+ characters'; return; }
+  er.textContent = 'Please wait...';
+  try {
+    const r = kind === 'signup' ? await gt('/auth/v1/signup', { email, password: pw }) : await gt('/auth/v1/token?grant_type=password', { email, password: pw });
+    const d = await r.json();
+    if (!r.ok) { er.textContent = d.msg || d.error_description || d.message || 'Failed'; return; }
+    if (!d.access_token) { er.textContent = 'This email already has an account. Use Log in.'; return; }
+    adopt(d); await onLogin();
+  } catch (e) { er.textContent = 'Network error, try again'; }
+}
+$('aLogin').onclick = () => emailAuth('login'); $('aSignup').onclick = () => emailAuth('signup');
+$('aGuest').onclick = () => { save('yai4_guest', true); hideAuth(); };
+async function onLogin() {
+  save('yai4_guest', false); hideAuth();
+  if (settings.provider === 'free') settings.provider = 'cloud';
+  persist(); await pullSync(); applyUI(); toast('Logged in');
+}
+function logout() { setSess(null); if (settings.provider === 'cloud') settings.provider = 'free'; persist(); $('mSettings').hidden = true; showAuth(); }
+
+// ---- cloud sync of chats, memory, GPTs, projects (never API keys) ----
+let pushT = null, syncing = false;
+function schedulePush() { if (!sess) return; clearTimeout(pushT); pushT = setTimeout(pushSync, 2500); }
+async function pushSync() {
+  const tok = await getToken(); if (!tok || syncing) return;
+  const slim = load('yai2_chats', []);
+  try { const r = await fetch(SU + '/rest/v1/user_data?on_conflict=user_id', { method: 'POST', headers: { apikey: SP, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: sess.user.id, data: { chats: slim, memory, gpts, projects }, updated_at: new Date().toISOString() }) }); window.__lastPush = r.status; } catch (e) { window.__lastPush = 'err'; }
+}
+async function pullSync() {
+  const tok = await getToken(); if (!tok) return; syncing = true;
+  try {
+    const r = await fetch(SU + '/rest/v1/user_data?select=data&user_id=eq.' + sess.user.id, { headers: { apikey: SP, Authorization: 'Bearer ' + tok } });
+    const rows = r.ok ? await r.json() : []; const d = rows[0] && rows[0].data;
+    if (d) {
+      const byId = new Map(); (d.chats || []).concat(chats).forEach((c) => { const o = byId.get(c.id); if (!o || (c.messages || []).length >= (o.messages || []).length) byId.set(c.id, c); });
+      chats = Array.from(byId.values());
+      const un = (a, b) => { const m = new Map(); (a || []).concat(b || []).forEach((x) => m.set(x.id || JSON.stringify(x), x)); return Array.from(m.values()); };
+      memory = un(d.memory, memory); gpts = un(d.gpts, gpts); projects = un(d.projects, projects);
+      persist(); ysave(); drawAll();
+    }
+  } catch (e) {}
+  syncing = false; await pushSync();
+}
+const _persist = persist; persist = function () { _persist(); schedulePush(); };
+const _ysave = ysave; ysave = function () { _ysave(); schedulePush(); };
+
+// ---- server-side AI through the proxy (key never reaches the browser) ----
+const _streamChatS1 = streamChat;
+streamChat = async function (c, onDelta, signal) {
+  if (settings.provider !== 'cloud') return _streamChatS1(c, onDelta, signal);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (let a = 0; a < 3; a++) {
+    const tok = await getToken(); if (!tok) { showAuth(); throw new Error('Please log in to use Yara Cloud AI'); }
+    const res = await fetch(PROVIDERS.cloud.url, { method: 'POST', signal, headers: { apikey: SP, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ temperature: Number(settings.temp), messages: apiMessages(c) }) });
+    if (!res.ok) {
+      let j = {}; try { j = await res.json(); } catch (e) {}
+      if (res.status === 503 && a < 2) { onDelta('\u23F3 AI is busy, retrying...'); await sleep(3000); continue; }
+      if (res.status === 401) { setSess(null); showAuth(); throw new Error('Session expired. Please log in again.'); }
+      throw new Error(j.error || ('Error ' + res.status));
+    }
+    const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '', acc = '';
+    for (;;) {
+      const r = await reader.read(); if (r.done) break;
+      buf += dec.decode(r.value, { stream: true }); const lines = buf.split('\n'); buf = lines.pop();
+      for (const ln of lines) { const s = ln.trim(); if (!s.startsWith('data:')) continue; const d = s.slice(5).trim(); if (d === '[DONE]') continue; try { const j = JSON.parse(d); const x = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content; if (x) { acc += x; onDelta(acc); } } catch (e) {} }
+    }
+    if (!acc.trim()) { if (a < 2) { await sleep(2000); continue; } throw new Error('Empty reply, try again'); }
+    return acc;
+  }
+};
+
+// ---- account block in Settings ----
+const acct = document.createElement('div'); acct.className = 'grp'; acct.id = 'acctGrp';
+document.querySelector('#mSettings .sheet h2').after(acct);
+function drawAcct() {
+  acct.innerHTML = '<h3>Account</h3>' + (sess ? '<div style="margin:6px 0;font-size:14px">Logged in as <b>' + esc(sess.user.email || (sess.user.user_metadata && sess.user.user_metadata.user_name) || 'user') + '</b> (' + esc((sess.user.app_metadata && sess.user.app_metadata.provider) || 'email') + ')<br><span style="opacity:.7">Chats, memory, projects and GPTs sync to your account. API keys never leave this phone.</span></div><button id="logoutBtn" type="button" class="ghost">Log out</button>' : '<div style="margin:6px 0;font-size:14px">Not logged in.</div><button id="loginBtn" type="button" class="ghost">Log in / Sign up</button>');
+  const lo = $('logoutBtn'); if (lo) lo.onclick = logout; const li = $('loginBtn'); if (li) li.onclick = () => { $('mSettings').hidden = true; showAuth(); };
+}
+const _openSettings = openSettings; openSettings = function () { _openSettings(); drawAcct(); };
+
+// ---- start: handle OAuth return, then gate ----
+(async function authBoot() {
+  if (location.hash.indexOf('access_token=') >= 0) {
+    const p = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, '', location.pathname);
+    try { const u = await (await gt('/auth/v1/user', null, 'GET', p.get('access_token'))).json(); adopt({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: Number(p.get('expires_in') || 3600), user: u }); await onLogin(); return; } catch (e) {}
+  } else if (location.hash.indexOf('error_description=') >= 0) { const p = new URLSearchParams(location.hash.slice(1)); history.replaceState(null, '', location.pathname); showAuth(); $('aErr').textContent = p.get('error_description') || 'Login failed'; return; }
+  if (sess) { if (settings.provider === 'free') { settings.provider = 'cloud'; persist(); } pullSync(); }
+  else if (!load('yai4_guest', false)) showAuth();
+})();
+
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>

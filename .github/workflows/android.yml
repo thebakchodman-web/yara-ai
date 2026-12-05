@@ -21,13 +21,25 @@ jobs:
         run: |
           mkdir cap && cd cap
           npm init -y
-          npm i @capacitor/core @capacitor/cli @capacitor/android
+          npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/browser @capacitor/app
           mkdir www
           echo '<!doctype html><title>Yara AI</title>' > www/index.html
           cat > capacitor.config.json <<'CFG'
-          {"appId":"com.yara.ai","appName":"Yara AI","webDir":"www","backgroundColor":"#0d0d0d","server":{"url":"https://thebakchodman-web.github.io/yara-ai/","androidScheme":"https","allowNavigation":["*.supabase.co","github.com","*.github.com","*.githubusercontent.com","thebakchodman-web.github.io"]},"android":{"backgroundColor":"#0d0d0d"}}
+          {"appId":"com.yara.ai","appName":"Yara AI","webDir":"www","backgroundColor":"#0d0d0d","server":{"url":"https://thebakchodman-web.github.io/yara-ai/","androidScheme":"https","allowNavigation":["accounts.google.com","*.google.com","*.supabase.co","github.com","*.github.com","*.githubusercontent.com","thebakchodman-web.github.io"]},"android":{"backgroundColor":"#0d0d0d"}}
           CFG
           npx cap add android
+          npx cap sync android
+          python3 - <<'PYM'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          m = open(p).read()
+          f = '<intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="com.yara.ai" android:host="auth" /></intent-filter>'
+          i = m.index('</activity>')
+          m = m[:i] + f + m[i:]
+          if 'launchMode' not in m:
+              m = m.replace('<activity', '<activity android:launchMode="singleTask"', 1)
+          open(p, 'w').write(m)
+          print(m)
+          PYM
       - name: Icon and splash
         run: |
           cd cap
@@ -366,10 +378,19 @@ jobs:
             sleep 25
             adb exec-out screencap -p > app.png
             adb shell dumpsys window | grep -E "mCurrentFocus" | tee focus.txt
+            echo "e$(date +%s)@yara-qa.example" > qa_email.txt
+            curl -s -X POST "https://podkwuhfgkhljpttwqmn.supabase.co/auth/v1/signup" -H "apikey: sb_publishable_SzYMcsFZvJF95tvGEbvWTw_Un0q1Chd" -H "Content-Type: application/json" -d "{\"email\":\"$(cat qa_email.txt)\",\"password\":\"Test#12345pw\"}" > signup.json
+            TOK=$(python3 -c "import json;print(json.load(open('signup.json')).get('access_token',''))")
+            RT=$(python3 -c "import json;print(json.load(open('signup.json')).get('refresh_token',''))")
+            echo "token_len=${#TOK}" | tee tok.txt
+            adb shell am start -a android.intent.action.VIEW -d "com.yara.ai://auth#access_token=${TOK}\&refresh_token=${RT}\&expires_in=3600\&token_type=bearer" com.yara.ai | tee deeplink.txt
+            sleep 15
+            adb exec-out screencap -p > deeplink-app.png
+            adb shell dumpsys window | grep -E "mCurrentFocus" | tee focus2.txt
             adb shell pm list packages | grep yara | tee pkg.txt
       - name: Upload test screenshots
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la *.png *.txt
-          gh release upload apk-latest splash.png#emulator-splash.png app.png#emulator-app.png --clobber --repo ${{ github.repository }}
+          gh release upload apk-latest splash.png#emulator-splash.png app.png#emulator-app.png deeplink-app.png#emulator-deeplink-login.png --clobber --repo ${{ github.repository }}

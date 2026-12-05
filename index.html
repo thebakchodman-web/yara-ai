@@ -772,7 +772,7 @@ function setWeb(on) { webOn = on; const b = $('webChip'); if (b) b.classList.tog
 const wc = document.createElement('button'); wc.className = 'chipm'; wc.id = 'webChip'; wc.textContent = 'Web'; wc.onclick = () => setWeb(!webOn); $('modes').insertBefore(wc, $('mVid').nextSibling);
 // Sidebar nav
 const nav = document.createElement('div'); nav.id = 'snav';
-const NAVS = [['Analyze files', viewFiles], ['Web search', () => { setMode('chat'); setWeb(true); closeSide(); $('input').focus(); }], ['Voice mode', () => { closeSide(); $('callBtn').click(); }], ['Code & Games', viewCoding], ['Explore assistants', viewExplore], ['Memory', viewMemory], ['Projects', viewProjects], ['Archived chats', viewArchive]];
+const NAVS = [['Analyze files', viewFiles], ['Web search', () => { setMode('chat'); setWeb(true); closeSide(); $('input').focus(); }], ['Voice mode', () => { closeSide(); $('callBtn').click(); }], ['Code & Games', viewCoding], ['Explore assistants', viewExplore], ['Memory', viewMemory], ['Projects', viewProjects], ['Archived chats', viewArchive], ['Delete history', viewDelHist]];
 NAVS.forEach(([n, f]) => { const b = document.createElement('button'); b.className = 'ghost'; b.textContent = n; b.onclick = f; nav.appendChild(b); });
 $('side').insertBefore(nav, $('search'));
 const card = (t1, t2, id) => '<div class="vcard"><div><b>' + esc(t1) + '</b><small>' + esc(t2 || '') + '</small></div>' + (id || '') + '</div>';
@@ -783,6 +783,13 @@ function viewImage() {
   openView('Image studio', '<p class="small">Create images from text. Powered by FLUX on Cloudflare, free for you (about 15 images per hour). Editing uploaded images is not available.</p><textarea id="ip" class="vin" rows="3" placeholder="Describe the image..."></textarea><label>Style<select id="is" class="vin">' + STYLES.map((s) => '<option>' + s + '</option>').join('') + '</select></label><button class="cta vgo" id="ig">Generate</button><h3>Your generated images</h3><div id="gal" class="gal"></div>', (b) => {
     const imgs = allImages(); $('gal').innerHTML = imgs.length ? imgs.map((u) => '<div><img src="' + u + '" loading="lazy" alt=""><a download="yara-ai.png" href="' + u + '" target="_blank" rel="noopener">Save</a></div>').join('') : '<p class="small">No images yet.</p>';
     $('ig').onclick = () => { const p = $('ip').value.trim(); if (!p) return toast('Write a prompt first'); closeView(); newChat(); setMode('image'); send(p + ', ' + $('is').value + ' style'); };
+  });
+}
+
+function viewDelHist() {
+  openView('Delete chat history', '<p class="small">Deleting removes chats from this phone AND from your cloud account. This cannot be undone.</p><button class="cta vgo" id="dhAll" style="background:#e5484d">Delete ALL chat history</button><p class="small">To delete one chat, tap the x next to it in the sidebar.</p>', () => {
+    const b = $('dhAll'); let arm = false;
+    b.onclick = async () => { if (!arm) { arm = true; b.textContent = 'Tap again to confirm'; return; } markDeleted(chats.map((k) => k.id)); chats = []; currentId = null; persist(); drawAll(); b.textContent = 'Deleting...'; await pushSync(); const ok = window.__lastPush >= 200 && window.__lastPush < 300; b.textContent = ok ? 'Deleted from phone and cloud' : 'Deleted on phone; cloud failed, retry online'; };
   });
 }
 // Files
@@ -1183,4 +1190,4 @@ document.addEventListener('click', (e) => { const rb = e.target.closest && e.tar
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          </html>
+              </html>

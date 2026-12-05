@@ -281,7 +281,7 @@ const VOICE_LANGS = { 'hi-IN': 'हिन्दी (Hindi)', 'en-IN': 'English (
 const PERSONAS = {
   friend: { icon: 'Y', name: { en: 'Friend', hi: 'दोस्त' }, desc: { en: 'Warm, casual, helpful', hi: 'दोस्ताना और मददगार' }, sys: 'You are Yara AI, a warm, friendly and helpful assistant. Be clear and useful.' },
   teacher: { icon: 'T', name: { en: 'Teacher', hi: 'टीचर' }, desc: { en: 'Explains step by step', hi: 'आसान तरीके से सिखाता है' }, sys: 'You are a patient teacher. Explain step by step with simple examples, then give a short quiz question.' },
-  coder: { icon: '</>', name: { en: 'Coder', hi: 'कोडर' }, desc: { en: 'Writes and fixes code', hi: 'कोड लिखता और ठीक करता है' }, sys: 'You are an expert programmer. Give working code in fenced code blocks with a short explanation.' },
+  coder: { icon: '</>', name: { en: 'Coder', hi: 'कोडर' }, desc: { en: 'Writes and fixes code', hi: 'कोड लिखता और ठीक करता है' }, sys: 'You are an expert programmer. Give working code in fenced code blocks with a short explanation. When the user asks for a game, app, animation, visual or anything that can run in a browser, reply with ONE complete self-contained HTML file (inline CSS and JS, no external libraries or network, canvas allowed, works on a phone with touch controls plus keyboard) in a single ```html block, then a 2-line explanation. The app shows a Run button under that block so the user can play it.' },
   poet: { icon: 'S', name: { en: 'Shayar', hi: 'शायर' }, desc: { en: 'Shayari and poetry', hi: 'शायरी और कविता' }, sys: 'You are a gifted poet. Write beautiful shayari, ghazals and poems with emotion and rhythm.' },
   coach: { icon: 'B', name: { en: 'Business coach', hi: 'बिज़नेस कोच' }, desc: { en: 'Ideas, marketing, money', hi: 'आइडिया, मार्केटिंग, कमाई' }, sys: 'You are a practical business and marketing coach. Give concrete, low-budget, actionable steps.' },
   custom: { icon: '*', name: { en: 'Custom', hi: 'अपना' }, desc: { en: 'Your own instructions (Settings)', hi: 'अपने निर्देश (सेटिंग्स में)' }, sys: '' },
@@ -322,7 +322,7 @@ function inline(s) {
 function md(text) {
   const parts = text.split('```'); let out = '';
   parts.forEach((p, i) => {
-    if (i % 2 === 1) { const body = p.replace(/^[^\n]*\n/, '').replace(/\n$/, ''); codeStore.push(body); out += '<pre><button class="cpy" data-code="' + (codeStore.length - 1) + '">' + esc(t('copy')) + '</button><code>' + esc(body) + '</code></pre>'; return; }
+    if (i % 2 === 1) { const body = p.replace(/^[^\n]*\n/, '').replace(/\n$/, ''); codeStore.push(body); const lg = (p.match(/^[^\n]*/) || [''])[0].trim().toLowerCase(); const canRun = lg === 'html' || lg === 'svg' || /<(html|canvas|!doctype|body)/i.test(body.slice(0, 600)); out += '<pre>' + (canRun ? '<button class="runb" data-code="' + (codeStore.length - 1) + '">&#9654; Run</button>' : '') + '<button class="cpy" data-code="' + (codeStore.length - 1) + '">' + esc(t('copy')) + '</button><code>' + esc(body) + '</code></pre>'; return; }
     const lines = p.split('\n'); let list = null, para = [];
     const flushP = () => { if (para.length) { out += '<p>' + para.join('<br>') + '</p>'; para = []; } };
     const flushL = () => { if (list) { out += '<' + list.t + '>' + list.items.map((x) => '<li>' + x + '</li>').join('') + '</' + list.t + '>'; list = null; } };
@@ -746,7 +746,7 @@ function setWeb(on) { webOn = on; const b = $('webChip'); if (b) b.classList.tog
 const wc = document.createElement('button'); wc.className = 'chipm'; wc.id = 'webChip'; wc.textContent = 'Web'; wc.onclick = () => setWeb(!webOn); $('modes').insertBefore(wc, $('mVid').nextSibling);
 // Sidebar nav
 const nav = document.createElement('div'); nav.id = 'snav';
-const NAVS = [['Analyze files', viewFiles], ['Web search', () => { setMode('chat'); setWeb(true); closeSide(); $('input').focus(); }], ['Voice mode', () => { closeSide(); $('callBtn').click(); }], ['Coding assistant', viewCoding], ['Explore assistants', viewExplore], ['Memory', viewMemory], ['Projects', viewProjects], ['Archived chats', viewArchive]];
+const NAVS = [['Analyze files', viewFiles], ['Web search', () => { setMode('chat'); setWeb(true); closeSide(); $('input').focus(); }], ['Voice mode', () => { closeSide(); $('callBtn').click(); }], ['Code & Games', viewCoding], ['Explore assistants', viewExplore], ['Memory', viewMemory], ['Projects', viewProjects], ['Archived chats', viewArchive]];
 NAVS.forEach(([n, f]) => { const b = document.createElement('button'); b.className = 'ghost'; b.textContent = n; b.onclick = f; nav.appendChild(b); });
 $('side').insertBefore(nav, $('search'));
 const card = (t1, t2, id) => '<div class="vcard"><div><b>' + esc(t1) + '</b><small>' + esc(t2 || '') + '</small></div>' + (id || '') + '</div>';
@@ -767,8 +767,8 @@ function viewFiles() {
 }
 // Coding
 function viewCoding() {
-  openView('Coding assistant', '<p class="small">Writes, explains, debugs and improves code in any language. It cannot run code here.</p><label>Language<select id="cl" class="vin">' + ['HTML/CSS/JavaScript', 'Python', 'Java', 'C++', 'C', 'SQL', 'Other'].map((s) => '<option>' + s + '</option>').join('') + '</select></label>' + [['Generate code', 'Write ', 'Describe what to build'], ['Explain code', 'Explain this code step by step:\n\n', 'Paste code'], ['Debug an error', 'Fix this error and explain the cause:\n\n', 'Paste code and error'], ['Improve code', 'Improve this code (clean, faster, safer):\n\n', 'Paste code'], ['Create a project', 'Plan and write a small project step by step: ', 'e.g. a to-do web app']].map((x, i) => '<div class="vcard act" data-i="' + i + '"><div><b>' + x[0] + '</b><small>' + x[2] + '</small></div><span>&#8250;</span></div>').join(''), (b) => {
-    const T = ['Write ', 'Explain this code step by step:\n\n', 'Fix this error and explain the cause:\n\n', 'Improve this code (clean, faster, safer):\n\n', 'Plan and write a small project step by step: '];
+  openView('Coding assistant', '<p class="small">Writes, explains, debugs and improves code in any language. HTML/JS games and apps can be played right here with the Run button.</p><label>Language<select id="cl" class="vin">' + ['HTML/CSS/JavaScript', 'Python', 'Java', 'C++', 'C', 'SQL', 'Other'].map((s) => '<option>' + s + '</option>').join('') + '</select></label>' + [['Generate code', 'Write ', 'Describe what to build'], ['Explain code', 'Explain this code step by step:\n\n', 'Paste code'], ['Debug an error', 'Fix this error and explain the cause:\n\n', 'Paste code and error'], ['Improve code', 'Improve this code (clean, faster, safer):\n\n', 'Paste code'], ['Create a project', 'Plan and write a small project step by step: ', 'e.g. a to-do web app'], ['Build a game (play it here)', 'Build a complete, polished, playable game that runs in the app preview: ', 'e.g. Snake, Flappy bird, space shooter'], ['Canvas / particle animation', 'Build a smooth canvas animation with particles that reacts to touch: ', 'e.g. fireworks, galaxy, fluid']].map((x, i) => '<div class="vcard act" data-i="' + i + '"><div><b>' + x[0] + '</b><small>' + x[2] + '</small></div><span>&#8250;</span></div>').join(''), (b) => {
+    const T = ['Write ', 'Explain this code step by step:\n\n', 'Fix this error and explain the cause:\n\n', 'Improve this code (clean, faster, safer):\n\n', 'Plan and write a small project step by step: ', 'Build a complete, polished, playable game that runs in the app preview: ', 'Build a smooth canvas animation with particles that reacts to touch: '];
     b.querySelectorAll('.act').forEach((e) => { e.onclick = () => { const lang = $('cl').value; newWith('coder', T[e.dataset.i] + (e.dataset.i === '0' ? '(' + lang + ') ' : '')); }; });
   });
 }
@@ -1012,7 +1012,7 @@ const _openSettings = openSettings; openSettings = function () { _openSettings()
     try { const u = await (await gt('/auth/v1/user', null, 'GET', p.get('access_token'))).json(); adopt({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: Number(p.get('expires_in') || 3600), user: u }); await onLogin(); return; } catch (e) {}
   } else if (location.hash.indexOf('error_description=') >= 0) { const p = new URLSearchParams(location.hash.slice(1)); history.replaceState(null, '', location.pathname); showAuth(); $('aErr').textContent = p.get('error_description') || 'Login failed'; return; }
   if (sess) { if (settings.provider === 'free') { settings.provider = 'cloud'; persist(); } pullSync(); }
-  else if (!load('yai4_guest', false)) showAuth();
+  else showAuth();
 })();
 
 // ================= Hindi voice fix =================
@@ -1054,9 +1054,106 @@ speakRaw = function (txt, done) {
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 };
 
-(function(){const sp=document.getElementById('splash');if(sp){setTimeout(()=>{sp.classList.add('out');setTimeout(()=>sp.remove(),600)},1700)}})();
+(function(){const sp=document.getElementById('splash');if(sp){setTimeout(()=>{sp.classList.add('out');setTimeout(()=>sp.remove(),600)},2800)}})();
+
+
+
+// ================= Stage 3: Google-only login (web + APK), Claude key, Run code in sandbox =================
+const IS_NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+const NATIVE_REDIR = 'com.yara.ai://auth';
+(function () {
+  const logo = authOv.querySelector('.logoimg') ? authOv.querySelector('.logoimg').outerHTML : '';
+  authOv.innerHTML = '<div class="card">' + logo + '<h1>Welcome to Yara AI</h1><p class="sub">Log in to save your chats and use the free cloud AI</p>' +
+    '<button class="ab pri" id="aGoogle2" type="button">Continue with Google</button><div class="or">OR use email</div>' +
+    '<input id="aEmail" type="email" placeholder="Email address" autocomplete="email"><input id="aPass" type="password" placeholder="Password (min 6 characters)" autocomplete="current-password">' +
+    '<div class="err" id="aErr"></div><div class="row"><button class="ab" id="aLogin" type="button">Log in</button><button class="ab" id="aSignup" type="button">Sign up</button></div></div>';
+  $('aGoogle2').onclick = googleLogin; $('aLogin').onclick = () => emailAuth('login'); $('aSignup').onclick = () => emailAuth('signup');
+})();
+async function googleLogin() {
+  const er = $('aErr'); er.textContent = '';
+  const redir = IS_NATIVE ? NATIVE_REDIR : (location.origin + location.pathname);
+  const url = SU + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(redir);
+  if (IS_NATIVE) {
+    try { await Capacitor.Plugins.Browser.open({ url: url }); }
+    catch (e) { er.textContent = 'Could not open Google login: ' + (e && e.message || e); }
+  } else { location.href = url; }
+}
+async function finishFromHash(h) {
+  const p = new URLSearchParams(h.replace(/^#/, ''));
+  if (p.get('error_description')) { showAuth(); $('aErr').textContent = p.get('error_description'); return false; }
+  if (!p.get('access_token')) return false;
+  try {
+    const u = await (await gt('/auth/v1/user', null, 'GET', p.get('access_token'))).json();
+    adopt({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: Number(p.get('expires_in') || 3600), user: u });
+    await onLogin(); return true;
+  } catch (e) { showAuth(); $('aErr').textContent = 'Login failed, try again'; return false; }
+}
+if (IS_NATIVE && Capacitor.Plugins && Capacitor.Plugins.App) {
+  Capacitor.Plugins.App.addListener('appUrlOpen', async (ev) => {
+    if (!ev || !ev.url || ev.url.indexOf(NATIVE_REDIR) !== 0) return;
+    const i = ev.url.indexOf('#'); const h = i >= 0 ? ev.url.slice(i) : '';
+    try { await Capacitor.Plugins.Browser.close(); } catch (e) {}
+    window.__deepLink = ev.url.replace(/access_token=[^&]+/, 'access_token=…').slice(0, 80);
+    await finishFromHash(h);
+  });
+}
+// web: no guests, must log in
+(async function gate2() { await new Promise((r) => setTimeout(r, 1200)); if (!sess && location.hash.indexOf('access_token=') < 0) showAuth(); })();
+
+// ---- Claude (Anthropic) provider, key stays on device ----
+PROVIDERS.claude = { name: 'Claude by Anthropic (your key, best for code)', url: 'https://api.anthropic.com/v1/messages', model: 'claude-sonnet-4-5', needsKey: true, hint: '(console.anthropic.com/settings/keys)' };
+async function streamClaude(c, onDelta, signal) {
+  const key = settings.keys.claude; if (!key) throw new Error('Settings me apni Claude API key daalo (Provider: Claude).');
+  const all = apiMessages(c); const sys = all.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+  const conv = [];
+  all.filter((m) => m.role !== 'system').forEach((m) => {
+    const tx = typeof m.content === 'string' ? m.content : m.content.filter((x) => x.type === 'text').map((x) => x.text).join('\n');
+    if (conv.length && conv[conv.length - 1].role === m.role) conv[conv.length - 1].content += '\n\n' + tx; else conv.push({ role: m.role, content: tx });
+  });
+  while (conv.length && conv[0].role !== 'user') conv.shift();
+  const res = await fetch(PROVIDERS.claude.url, { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: settings.models.claude || PROVIDERS.claude.model, max_tokens: 8000, stream: true, system: sys, messages: conv }) });
+  if (!res.ok) { let j = {}; try { j = await res.json(); } catch (e) {} throw new Error((j.error && j.error.message) || ('Claude error ' + res.status)); }
+  const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '', acc = '';
+  for (;;) {
+    const r = await reader.read(); if (r.done) break;
+    buf += dec.decode(r.value, { stream: true }); const lines = buf.split('\n'); buf = lines.pop();
+    for (const ln of lines) { const s = ln.trim(); if (!s.startsWith('data:')) continue; try { const j = JSON.parse(s.slice(5).trim()); if (j.type === 'content_block_delta' && j.delta && j.delta.text) { acc += j.delta.text; onDelta(acc); } else if (j.type === 'error') throw new Error(j.error && j.error.message || 'Claude error'); } catch (e) { if (e.message && e.message !== 'Unexpected end of JSON input' && !(e instanceof SyntaxError)) throw e; } }
+  }
+  if (!acc.trim()) throw new Error('Empty reply from Claude');
+  return acc;
+}
+const _streamChatS2 = streamChat;
+streamChat = async function (c, onDelta, signal) {
+  if (settings.provider === 'claude' || (c.persona === 'coder' && settings.keys.claude)) return streamClaude(c, onDelta, signal);
+  return _streamChatS2(c, onDelta, signal);
+};
+
+// ---- Run code (HTML/JS games, canvas, particles) in a sandboxed iframe ----
+const runCss = document.createElement('style');
+runCss.textContent = '.runb{position:absolute;top:6px;right:64px;background:#10a37f;color:#fff;border:0;border-radius:8px;font-size:11px;padding:3px 10px;cursor:pointer;font-weight:600}#runOv{position:fixed;inset:0;z-index:9000;background:#000;display:flex;flex-direction:column}#runOv .bar{display:flex;gap:8px;align-items:center;padding:8px 10px;background:#171717;color:#eee;font-size:14px}#runOv .bar b{flex:1}#runOv .bar button{background:#2a2a2a;color:#eee;border:1px solid #444;border-radius:10px;padding:8px 14px;font-size:14px}#runOv iframe{flex:1;border:0;width:100%;background:#fff}';
+document.head.appendChild(runCss);
+function runCode(code) {
+  let html = code;
+  if (!/<html|<!doctype|<body|<canvas|<script/i.test(html)) html = '<body>' + html + '</body>';
+  if (!/name=["']viewport/i.test(html)) html = '<meta name="viewport" content="width=device-width,initial-scale=1">' + html;
+  const ov = document.createElement('div'); ov.id = 'runOv';
+  ov.innerHTML = '<div class="bar"><b>Preview</b><button id="runReload" type="button">Restart</button><button id="runClose" type="button">Close</button></div>';
+  const fr = document.createElement('iframe'); fr.setAttribute('sandbox', 'allow-scripts allow-pointer-lock allow-modals'); fr.setAttribute('allow', 'fullscreen'); fr.srcdoc = html;
+  ov.appendChild(fr); document.body.appendChild(ov);
+  $('runClose').onclick = () => ov.remove(); $('runReload').onclick = () => { fr.srcdoc = html; };
+}
+document.addEventListener('click', (e) => { const rb = e.target.closest && e.target.closest('.runb'); if (rb) { e.stopPropagation(); runCode(codeStore[+rb.dataset.code] || ''); } }, true);
+
+// ---- better splash animation ----
+(function () {
+  const st = document.createElement('style');
+  st.textContent = '#splash .ring{position:absolute;width:150px;height:150px;border-radius:50%;border:2px solid rgba(255,255,255,.55);opacity:0;animation:spRing 2.2s ease-out .5s infinite}#splash .ring.r2{animation-delay:1.1s}#splash .txt{position:absolute;top:calc(50% + 110px);left:0;right:0;text-align:center;color:#ececec;font:600 26px system-ui,sans-serif;letter-spacing:6px;opacity:0;animation:spTxt .9s ease 1s forwards}#splash .sub{position:absolute;top:calc(50% + 150px);left:0;right:0;text-align:center;color:#888;font:14px system-ui,sans-serif;opacity:0;animation:spTxt .9s ease 1.4s forwards}#splash:before{animation:spGlow 2.4s ease-in-out infinite!important}@keyframes spRing{0%{transform:scale(.9);opacity:.7}100%{transform:scale(2.6);opacity:0}}@keyframes spTxt{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}@keyframes spGlow{0%,100%{opacity:.5}50%{opacity:1}}';
+  document.head.appendChild(st);
+  const sp = document.getElementById('splash');
+  if (sp) { sp.insertAdjacentHTML('beforeend', '<div class="ring"></div><div class="ring r2"></div><div class="txt">YARA AI</div><div class="sub">Your free AI assistant</div>'); }
+})();
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
- </html>
+   </html>

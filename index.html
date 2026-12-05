@@ -895,7 +895,7 @@ streamChat = async function (c, onDelta, signal) {
 
 // ================= Stage 2: accounts, cloud sync, server-side AI =================
 const SU = 'https://podkwuhfgkhljpttwqmn.supabase.co', SP = 'sb_publishable_SzYMcsFZvJF95tvGEbvWTw_Un0q1Chd';
-const AUTH_PROVIDERS = { github: true, google: false, twitter: false };
+
 let sess = load('yai4_sess', null);
 function setSess(s) { sess = s; save('yai4_sess', s); }
 function gt(path, body, method, tok) { return fetch(SU + path, { method: method || 'POST', headers: Object.assign({ apikey: SP, 'Content-Type': 'application/json' }, tok ? { Authorization: 'Bearer ' + tok } : {}), body: body ? JSON.stringify(body) : undefined }); }
@@ -916,10 +916,8 @@ const authOv = document.createElement('div'); authOv.id = 'authOv'; authOv.hidde
 authOv.innerHTML = '<div class="card"><div class="logo">Y</div><h1>Welcome to Yara AI</h1><p class="sub">Log in to save chats and use the free cloud AI</p>' +
   '<button class="ab" id="aGithub" type="button">Continue with GitHub</button>' +
   '<button class="ab" id="aGoogle" type="button" disabled>Continue with Google (unavailable)</button>' +
-  '<button class="ab" id="aX" type="button" disabled>Continue with X (unavailable)</button>' +
   '<div class="or">OR</div><input id="aEmail" type="email" placeholder="Email address" autocomplete="email"><input id="aPass" type="password" placeholder="Password (min 6 characters)" autocomplete="current-password">' +
   '<div class="err" id="aErr"></div><div class="row"><button class="ab pri" id="aLogin" type="button">Log in</button><button class="ab" id="aSignup" type="button">Sign up</button></div>' +
-  '<button class="ab" id="aPhone" type="button" disabled>Continue with phone (unavailable)</button><div class="small">Phone login needs a paid SMS service, so it is switched off.</div>' +
   '<div style="margin-top:14px"><a id="aGuest">Continue without account (limited free mode)</a></div></div>';
 document.body.appendChild(authOv);
 function showAuth() { $('aErr').textContent = ''; authOv.hidden = false; }
@@ -1016,6 +1014,45 @@ const _openSettings = openSettings; openSettings = function () { _openSettings()
   if (sess) { if (settings.provider === 'free') { settings.provider = 'cloud'; persist(); } pullSync(); }
   else if (!load('yai4_guest', false)) showAuth();
 })();
+
+// ================= Hindi voice fix =================
+const HI_WORDS = /\b(hai|hain|nahi|nahin|kya|kaise|kaun|kyun|kyu|mein|me|main|mera|meri|tum|tumhe|aap|apna|apni|acha|accha|theek|thik|bhai|yaar|bahut|bohot|karo|karna|kar|raha|rahi|hoga|hogi|abhi|aur|lekin|par|ko|ka|ki|ke|se|toh|to|ye|yeh|woh|wo|chahiye|batao|bolo|samjhao|likho|dekho|sab|kuch|koi|bhi|hi|na|haan|ji|namaste|dhanyavaad|shukriya|rajdhani)\b/gi;
+detectLang = function (txt) {
+  if (/[\u0900-\u097F]/.test(txt)) return 'hi-IN'; if (/[\u0980-\u09FF]/.test(txt)) return 'bn-IN'; if (/[\u0B80-\u0BFF]/.test(txt)) return 'ta-IN'; if (/[\u0C00-\u0C7F]/.test(txt)) return 'te-IN'; if (/[\u0A80-\u0AFF]/.test(txt)) return 'gu-IN'; if (/[\u0A00-\u0A7F]/.test(txt)) return 'pa-IN'; if (/[\u0600-\u06FF]/.test(txt)) return 'ur-PK';
+  const words = (txt.match(/[A-Za-z']+/g) || []).length; const hits = (txt.match(HI_WORDS) || []).length;
+  if (words >= 3 && hits / words >= 0.22) return 'hi-IN';
+  return 'en-IN';
+};
+const normLang = (l) => String(l || '').replace('_', '-').toLowerCase();
+pickVoice = function (lang) {
+  const vs = speechSynthesis.getVoices(); const base = lang.slice(0, 2).toLowerCase();
+  if (settings.ttsVoice) { const v = vs.find((x) => x.name === settings.ttsVoice && (settings.ttsLang === 'auto' || normLang(x.lang).startsWith(base))); if (v) return v; }
+  const cands = vs.filter((x) => normLang(x.lang).startsWith(base)); if (!cands.length) return null;
+  const rank = (x) => (normLang(x.lang) === normLang(lang) ? 0 : 1) * 4 + (x.localService ? 1 : 0) * 2 + (/google|neural|network|enhanced|premium/i.test(x.name) ? 0 : 1);
+  return cands.sort((a, b) => rank(a) - rank(b))[0];
+};
+let ttsAudio = null, ttsToken = 0;
+function chunkText(s, n) { const out = []; let cur = ''; s.split(/(?<=[.!?\u0964,\n])\s*/).forEach((p) => { if ((cur + ' ' + p).length > n && cur) { out.push(cur); cur = p; } else cur = (cur + ' ' + p).trim(); }); if (cur) out.push(cur); return out.flatMap((c) => c.length > n ? c.match(new RegExp('.{1,' + n + '}', 'g')) : [c]); }
+function speakCloud(clean, lang, done) {
+  const tk = ++ttsToken; const parts = chunkText(clean, 180); let i = 0;
+  const next = () => {
+    if (tk !== ttsToken || i >= parts.length) { if (done) done(); return; }
+    const a = new Audio(); a.referrerPolicy = 'no-referrer'; a.src = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' + lang.slice(0, 2) + '&q=' + encodeURIComponent(parts[i++]);
+    ttsAudio = a; a.onended = next; a.onerror = () => { toast('Voice fallback failed'); if (done) done(); }; a.play().catch(() => { toast('Tap again to allow audio'); if (done) done(); });
+  };
+  next();
+}
+speakRaw = function (txt, done) {
+  const clean = txt.replace(/```[\s\S]*?```/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/[*`#_>~]/g, '').slice(0, 1500);
+  const lang = settings.ttsLang === 'auto' ? detectLang(clean) : settings.ttsLang;
+  if (ttsAudio) { try { ttsAudio.pause(); } catch (e) {} ttsAudio = null; } ttsToken++;
+  const hasSynth = 'speechSynthesis' in window; const v = hasSynth ? pickVoice(lang) : null;
+  if (!v && !lang.startsWith('en') ) { toast('No ' + lang + ' voice on this phone, using online voice'); speakCloud(clean, lang, done); return; }
+  if (!hasSynth) { toast('No speech support'); if (done) done(); return; }
+  const u = new SpeechSynthesisUtterance(clean); u.lang = v ? v.lang.replace('_', '-') : lang; if (v) u.voice = v;
+  u.onend = () => { if (done) done(); }; u.onerror = () => { if (done) done(); };
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+};
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>

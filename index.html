@@ -1212,6 +1212,75 @@ document.addEventListener('click', (e) => { const rb = e.target.closest && e.tar
 })();
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+// ================= Per-mode chats: each mode (Friend, Teacher, Coder...) has its own chat list =================
+let activePersona = (function () { try { const v = load('yai5_ap', 'friend'); return PERSONAS[v] ? v : 'friend'; } catch (e) { return 'friend'; } })();
+(function () { const c0 = cur(); if (c0 && PERSONAS[c0.persona]) activePersona = c0.persona; })();
+function setActivePersona(k) { activePersona = k; save('yai5_ap', k); }
+newChatObj = function () { return { id: uid(), title: t('untitled'), persona: activePersona, messages: [], ts: Date.now() }; };
+drawHeader = function () { const c = cur(); const p = PERSONAS[(c && c.persona) || activePersona] || PERSONAS.friend; $('personaPill').textContent = p.icon + '  ' + pname(p) + (c && c.title !== t('untitled') ? '  |  ' + c.title.slice(0, 22) : ''); };
+drawList = function () {
+  const q = ($('search').value || '').toLowerCase(); const el = $('chatList'); el.innerHTML = '';
+  chats.filter((c) => !c.archived && (c.persona || 'friend') === activePersona && (!q || c.title.toLowerCase().includes(q) || c.messages.some((m) => (m.content || '').toLowerCase().includes(q)))).forEach((c) => {
+    const d = document.createElement('div'); d.className = 'ci' + (c.id === currentId ? ' active' : '');
+    const s = document.createElement('span'); s.textContent = (c.project ? '\u25A0 ' : '') + c.title; d.appendChild(s);
+    const mk = (txt, title, fn) => { const b = document.createElement('button'); b.textContent = txt; b.title = title; b.onclick = (e) => { e.stopPropagation(); fn(); }; d.appendChild(b); };
+    mk('Aa', t('rename'), () => { const n = prompt(t('newName'), c.title); if (n && n.trim()) { c.title = n.trim().slice(0, 60); persist(); drawList(); } });
+    mk('Ar', 'Archive', () => { c.archived = true; if (currentId === c.id) currentId = null; persist(); drawAll(); toast('Archived'); });
+    mk('x', t('del'), () => { if (!confirm('Delete this chat? It will also be deleted from your cloud account.')) return; markDeleted([c.id]); chats = chats.filter((k) => k.id !== c.id); if (currentId === c.id) currentId = null; persist(); drawAll(); });
+    d.onclick = () => { currentId = c.id; persist(); drawAll(); closeSide(); };
+    el.appendChild(d);
+  });
+};
+drawPersonas = function () {
+  const el = $('personaList'); el.innerHTML = '';
+  Object.entries(PERSONAS).forEach(([k, p]) => {
+    const n = chats.filter((c) => !c.archived && (c.persona || 'friend') === k).length;
+    const d = document.createElement('div'); d.className = 'pcard' + (activePersona === k ? ' on' : '');
+    d.innerHTML = '<div class="av">' + esc(p.icon) + '</div><div><b>' + esc(pname(p)) + (n ? ' (' + n + ')' : '') + '</b><small>' + esc(p.desc[settings.uiLang] || p.desc.en) + '</small></div>';
+    d.onclick = () => { setActivePersona(k); const c = cur(); if (c && (c.persona || 'friend') !== k) currentId = null; persist(); drawAll(); $('mPersona').hidden = true; };
+    el.appendChild(d);
+  });
+};
+newWith = function (personaKey, prefill) { setActivePersona(personaKey); currentId = null; attachments = []; drawAttach(); const c = newChatObj(); chats.unshift(c); currentId = c.id; persist(); drawAll(); closeView(); closeSide(); if (prefill) { $('input').value = prefill; autosize(); } $('input').focus(); };
+drawAll();
+
+
+// ================= Image generation from normal chat =================
+function imageIntent(t) {
+  t = (t || '').trim(); if (!t || t.length > 400) return false;
+  const obj = '(?:image|images|photo|photos|picture|pictures|pic|pics|tasveer|tasvir|tasveer|foto|logo|wallpaper|illustration|painting|portrait|drawing|sketch|\u0907\u092e\u0947\u091c|\u092b\u094b\u091f\u094b|\u092b\u0940\u091f\u094b|\u0924\u0938\u094d\u0935\u0940\u0930|\u091a\u093f\u0924\u094d\u0930|\u092a\u093f\u0915\u094d\u091a\u0930|\u0932\u094b\u0917\u094b)';
+  const mk = '(?:generate|create|make|draw|paint|design|render|produce|bana|banao|banado|bana do|banana|banaiye|banao na|dikhao|\u092c\u0928\u093e|\u092c\u0928\u093e\u0913|\u092c\u0928\u093e\u0907\u090f|\u092c\u0928\u093e\u0928\u093e|\u092c\u0928\u093e\u0926\u094b|\u091c\u0928\u0930\u0947\u091f|\u0926\u093f\u0916\u093e\u0913)';
+  const q = /\b(how|kaise|kya|what|why|kyun|can you explain|explain|difference|meaning)\b|\u0915\u0948\u0938\u0947|\u0915\u094d\u092f\u093e|\u0915\u094d\u092f\u094b\u0902/i;
+  const a = new RegExp('(?:' + mk + ')[^\\n]{0,40}' + obj, 'i'), b = new RegExp(obj + '[^\\n]{0,40}(?:' + mk + ')', 'i'), c2 = new RegExp('\\b(?:' + obj + ')\\s+(?:of|ki|ka|ke|\u0915\u0940|\u0915\u093e|\u0915\u0947)\\b', 'i');
+  if (!(a.test(t) || b.test(t) || (c2.test(t) && new RegExp(mk, 'i').test(t)))) return false;
+  if (q.test(t) && /(?:how|kaise|\u0915\u0948\u0938\u0947)/i.test(t)) return false;
+  return true;
+}
+async function toEnglishPrompt(txt) {
+  try {
+    const tk = await getToken(); if (!tk) return txt;
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 7000);
+    const r = await fetch(SU + '/functions/v1/ai', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', apikey: SP, Authorization: 'Bearer ' + tk }, body: JSON.stringify({ messages: [{ role: 'user', content: 'Rewrite this image request as one vivid English prompt for an AI image generator (subject, style, lighting, details), max 60 words. Output ONLY the prompt, nothing else.\n\nRequest: ' + txt }], temperature: 0.4 }) });
+    if (!r.ok || !r.body) { clearTimeout(to); return txt; }
+    const rd = r.body.getReader(); const dec = new TextDecoder(); let buf = '', acc = '';
+    for (;;) { const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); const lines = buf.split('\n'); buf = lines.pop(); for (const ln of lines) { const s = ln.trim(); if (!s.startsWith('data:')) continue; const d = s.slice(5).trim(); if (d === '[DONE]') continue; try { const x = JSON.parse(d).choices[0].delta.content; if (x) acc += x; } catch (e) {} } }
+    clearTimeout(to); acc = acc.replace(/^["'\s]+|["'\s]+$/g, ''); return acc.length > 8 ? acc.slice(0, 600) : txt;
+  } catch (e) { return txt; }
+}
+const _makeMedia0 = makeMedia;
+makeMedia = async function (c, prompt) { if (window.__chatImg) prompt = await toEnglishPrompt(prompt); return _makeMedia0(c, prompt); };
+const _send2 = send;
+send = async function (text, opts) {
+  const tx = (text || '').trim();
+  if (mode === 'chat' && !busy && !attachments.length && imageIntent(tx)) {
+    mode = 'image'; window.__chatImg = true;
+    try { await _send2(text, opts); } finally { mode = 'chat'; window.__chatImg = false; }
+    return;
+  }
+  return _send2(text, opts);
+};
+
 </script>
 </body>
-   </html>
+ </html>

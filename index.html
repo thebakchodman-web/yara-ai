@@ -1704,6 +1704,87 @@ $('messages').addEventListener('click', (e) => {
   applyUI = function () { if (!settings.theme || settings.theme === 'night' || settings.theme === 'sunset') settings.theme = 'slate'; _applyUI(); };
 })();
 
+
+// ======== private image storage layer (genimg refs + signed url cache + legacy migration) ========
+(function(){
+  const CKEY='yai5_imgc';
+  let imgc={}; try{imgc=JSON.parse(localStorage.getItem(CKEY)||'{}')}catch(e){}
+  const saveC=()=>{try{localStorage.setItem(CKEY,JSON.stringify(imgc))}catch(e){}};
+  const pending={};
+  async function fetchUrls(paths){
+    try{
+      const tk=await getToken(); if(!tk) return;
+      const r=await fetch(SU+'/functions/v1/ai',{method:'POST',headers:{'Content-Type':'application/json',apikey:SP,Authorization:'Bearer '+tk},body:JSON.stringify({action:'imgurl',paths})});
+      const j=await r.json().catch(()=>({}));
+      if(j&&j.urls){const exp=Date.now()+45*60000;for(const k in j.urls)imgc[k]={u:j.urls[k],exp};saveC();}
+    }catch(e){}
+  }
+  function needUrl(p){
+    const e=imgc[p]; if(e&&e.exp>Date.now()+30000) return e.u;
+    if(!pending[p]){pending[p]=1;fetchUrls([p]).then(()=>{delete pending[p];try{drawMessages(true)}catch(_){}}).catch(()=>{delete pending[p]});}
+    return null;
+  }
+  // persist: store path refs instead of expiring signed URLs
+  const _persist=persist;
+  persist=function(){
+    for(const c of chats)for(const m of c.messages){
+      if(m.media&&m.media.path)m.media.url=null;
+      if(m.media&&m.media.url&&m.media.url.indexOf('genimg:')===0){m.media.path=m.media.url;m.media.url=null;}
+    }
+    _persist();
+  };
+  // msgHTML: resolve genimg refs to signed urls
+  const _msgHTML=msgHTML;
+  msgHTML=function(m,i,c){
+    if(m.media&&m.media.path){
+      const u=needUrl(m.media.path);
+      if(!u){
+        const base={id:m.id,role:m.role,content:m.content,ts:m.ts,fb:m.fb,error:m.error};
+        return _msgHTML(Object.assign({},base,{media:null,content:(m.content||'')+' _(loading image…)_'}),i,c);
+      }
+      m.media.url=u;
+    }
+    return _msgHTML(m,i,c);
+  };
+  // makeMedia: capture genimg path from edge
+  const _makeMedia=makeMedia;
+  makeMedia=async function(c,prompt){
+    if(mode!=='image'||settings.imgProv==='openai')return _makeMedia(c,prompt);
+    setBusy(true);const m={id:uid(),role:'assistant',content:t('making'),ts:Date.now()};c.messages.push(m);drawMessages();
+    try{
+      const tk=await getToken();if(!tk)throw new Error('Login required');
+      const r=await fetch(SU+'/functions/v1/ai',{method:'POST',headers:{'Content-Type':'application/json',apikey:SP,Authorization:'Bearer '+tk},body:JSON.stringify({action:'image',prompt})});
+      const j=await r.json().catch(()=>({}));if(!r.ok||!j.image)throw new Error(/NSFW|safety|blocked/i.test(j.error||'')?'That prompt was blocked by the free image filter. Try rewording it.':/limit/i.test(j.error||'')?j.error:(j.error||('Image error '+r.status)));
+      if(j.path&&j.image&&j.image.indexOf('http')===0){imgc[j.path]={u:j.image,exp:Date.now()+45*60000};saveC();m.media={type:'image',url:j.image,path:j.path};}
+      else if(/^https?:/.test(j.image)){m.media={type:'image',url:j.image};}
+      else{m.media={type:'image',url:await new Promise((ok,no)=>{const im=new Image();im.onload=()=>{const cv=document.createElement('canvas');const k=Math.min(1,768/Math.max(im.width,im.height));cv.width=im.width*k;cv.height=im.height*k;cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);ok(cv.toDataURL('image/jpeg',0.82))};im.onerror=()=>no(new Error('Bad image'));im.src=j.image})};}
+      m.content='';
+    }catch(e){m.content='! '+(e.message||'error');m.error=true;}
+    setBusy(false);persist();drawMessages();
+  };
+  // legacy migration: rewrite public gen-images URLs to claimed genimg refs
+  async function migrateLegacy(){
+    const re=/\/storage\/v1\/object\/public\/gen-images\/([0-9A-Za-z._-]+)/;
+    const names=new Set();
+    for(const c of chats)for(const m of c.messages){
+      if(m.media&&m.media.url){const g=re.exec(m.media.url);if(g&&g[1].indexOf('/')<0)names.add(g[1]);}
+      if(m.images)for(const u of m.images||[]){const g=re.exec(u);if(g&&g[1].indexOf('/')<0)names.add(g[1]);}
+    }
+    if(!names.size)return;
+    try{
+      const tk=await getToken();if(!tk)return;
+      const r=await fetch(SU+'/functions/v1/ai',{method:'POST',headers:{'Content-Type':'application/json',apikey:SP,Authorization:'Bearer '+tk},body:JSON.stringify({action:'claim'})});
+      const j=await r.json().catch(()=>({}));
+      const cl=(j&&j.claimed)||{};let changed=0;
+      for(const c of chats)for(const m of c.messages){
+        if(m.media&&m.media.url){const g=re.exec(m.media.url);if(g&&cl[g[1]]){m.media={type:m.media.type,path:'genimg:'+cl[g[1]],url:null};changed++;}}
+        if(m.images)m.images=m.images.map((u)=>{const g=re.exec(u);return g&&cl[g[1]]?'genimg:'+cl[g[1]]:u;});
+      }
+      if(changed){persist();if(typeof syncPush==='function')syncPush();}
+    }catch(e){}
+  }
+  setTimeout(migrateLegacy,4000);
+})();
 </script>
 <script src="i18n-data.js"></script>
 <script src="langs.js"></script>

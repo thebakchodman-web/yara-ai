@@ -1021,7 +1021,7 @@ function schedulePush() { if (!sess) return; clearTimeout(pushT); pushT = setTim
 async function pushSync() {
   const tok = await getToken(); if (!tok || syncing) return;
   const slim = load('yai2_chats', []);
-  try { const r = await fetch(SU + '/rest/v1/user_data?on_conflict=user_id', { method: 'POST', headers: { apikey: SP, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: sess.user.id, data: { chats: slim, memory, gpts, projects, deleted: load('yai2_deleted', []) }, updated_at: new Date().toISOString() }) }); window.__lastPush = r.status; } catch (e) { window.__lastPush = 'err'; }
+  try { const r = await fetch(SU + '/rest/v1/user_data?on_conflict=user_id', { method: 'POST', headers: { apikey: SP, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: sess.user.id, data: { chats: slim, memory, gpts, projects, profile: load('yai5_profile', { name: '', avatar: '' }), deleted: load('yai2_deleted', []) }, updated_at: new Date().toISOString() }) }); window.__lastPush = r.status; } catch (e) { window.__lastPush = 'err'; }
 }
 async function pullSync() {
   const tok = await getToken(); if (!tok) return; syncing = true;
@@ -1034,6 +1034,7 @@ async function pullSync() {
       chats = Array.from(byId.values());
       const un = (a, b) => { const m = new Map(); (a || []).concat(b || []).forEach((x) => m.set(x.id || JSON.stringify(x), x)); return Array.from(m.values()); };
       memory = un(d.memory, memory); gpts = un(d.gpts, gpts); projects = un(d.projects, projects);
+      if (d.profile && (d.profile._ts || 0) > ((load('yai5_profile', {})._ts) || 0)) save('yai5_profile', d.profile);
       persist(); ysave(); drawAll();
     }
   } catch (e) {}
@@ -1859,22 +1860,8 @@ setChrome();
 // ---------- profile (name + avatar, synced via user_data) ----------
 let profile = load('yai5_profile', { name: '', avatar: '' });
 const saveProfile = () => save('yai5_profile', profile);
-const _pushSyncP = pushSync;
-pushSync = async function () {
-  const tok = await getToken(); if (!tok) return;
-  const slim = load('yai2_chats', []);
-  try { const r = await fetch(SU + '/rest/v1/user_data?on_conflict=user_id', { method: 'POST', headers: { apikey: SP, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: sess.user.id, data: { chats: slim, memory, gpts, projects, profile, deleted: load('yai2_deleted', []) }, updated_at: new Date().toISOString() }) }); window.__lastPush = r.status; } catch (e) { window.__lastPush = 'err'; }
-};
 const _pullSyncP = pullSync;
-pullSync = async function () {
-  const tok = await getToken(); if (!tok) return;
-  try {
-    const r = await fetch(SU + '/rest/v1/user_data?select=data&user_id=eq.' + sess.user.id, { headers: { apikey: SP, Authorization: 'Bearer ' + tok } });
-    const rows = r.ok ? await r.json() : []; const d = rows[0] && rows[0].data;
-    if (d && d.profile && (d.profile._ts || 0) > (profile._ts || 0)) { profile = d.profile; saveProfile(); }
-  } catch (e) {}
-  return _pullSyncP();
-};
+pullSync = async function () { const r = await _pullSyncP(); profile = load('yai5_profile', { name: '', avatar: '' }); return r; };
 async function uploadAvatar(dataUrl) {
   const tok = await getToken(); if (!tok) throw new Error('login required');
   const b64 = dataUrl.split(',')[1];
@@ -1898,6 +1885,7 @@ async function avatarUrl() {
 const _drawAcctP = drawAcct;
 drawAcct = function () {
   _drawAcctP();
+  profile = load('yai5_profile', { name: '', avatar: '' });
   if (!sess) return;
   const host = $('logoutBtn');
   if (!host) return;

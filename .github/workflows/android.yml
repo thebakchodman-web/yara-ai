@@ -35,6 +35,8 @@ jobs:
           f = '<intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="com.yara.ai" android:host="auth" /></intent-filter>'
           i = m.index('</activity>')
           m = m[:i] + f + m[i:]
+          if 'RECORD_AUDIO' not in m:
+              m = m.replace('<application', '<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <application', 1)
           if 'launchMode' not in m:
               m = m.replace('<activity', '<activity android:launchMode="singleTask"', 1)
           open(p, 'w').write(m)

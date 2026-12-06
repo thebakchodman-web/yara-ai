@@ -506,7 +506,7 @@ async function makeMedia(c, prompt) {
         const tk = await getToken(); if (!tk) throw new Error('Login required');
         const r = await fetch(SU + '/functions/v1/ai', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SP, Authorization: 'Bearer ' + tk }, body: JSON.stringify({ action: 'image', prompt }) });
         const j = await r.json().catch(() => ({})); if (!r.ok || !j.image) throw new Error(/NSFW|safety|blocked/i.test(j.error || '') ? 'That prompt was blocked by the free image filter. Try rewording it.' : /limit/i.test(j.error || '') ? j.error : (j.error || ('Image error ' + r.status)));
-        url = await new Promise((ok, no) => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); const k = Math.min(1, 768 / Math.max(im.width, im.height)); c.width = im.width * k; c.height = im.height * k; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.82)); }; im.onerror = () => no(new Error('Bad image')); im.src = j.image; });
+        if (/^https?:/.test(j.image)) { url = j.image; } else { url = await new Promise((ok, no) => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); const k = Math.min(1, 768 / Math.max(im.width, im.height)); c.width = im.width * k; c.height = im.height * k; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.82)); }; im.onerror = () => no(new Error('Bad image')); im.src = j.image; }); }
       }
       m.content = ''; m.media = { type: 'image', url };
     } else {
@@ -788,7 +788,7 @@ send = async function (text, opts) {
   const LIVE_RE = /(news|khabar|खबर|समाचार|score|live|price|rate|bhav|भाव|सोना|gold|silver|चांदी|petrol|diesel|weather|mausam|मौसम|बारिश|today|aaj|आज|latest|अभी|stock|share|sensex|nifty|cricket|match|ipl|election|चुनाव)/i;
   if ((webOn || (settings.provider !== 'cloud' && LIVE_RE.test(text))) && text && !busy && mode === 'chat') {
     toast('Searching the web...'); const r = await webSearch(text); let c = cur();
-    window.__webCtx = r.length ? '\n\n[LIVE WEB SEARCH RESULTS (fresh from the internet, use these as sources and cite them as [1], [2]):\n' + r.map((x, i) => '[' + (i + 1) + '] ' + x.title + ' (' + x.url + '): ' + x.text).join('\n') + ']' : '\n\n[A live web search was performed and found nothing relevant. Say so honestly and answer from your own knowledge, marking it as possibly outdated.]';
+    window.__webCtx = r.length ? '\n\n[LIVE WEB SEARCH RESULTS fetched just now; cite them as [1], [2]. Some may be old articles: their own dates say when they happened, and today or latest inside a title means its publication day, never the current date:\n' + r.map((x, i) => '[' + (i + 1) + '] ' + x.title + ' (' + x.url + '): ' + x.text).join('\n') + ']' : '\n\n[A live web search was performed and found nothing relevant. Say so honestly and answer from your own knowledge, marking it as possibly outdated.]';
     window.__webSrc = r;
   } else { window.__webCtx = ''; window.__webSrc = null; }
   await _send(text, opts);

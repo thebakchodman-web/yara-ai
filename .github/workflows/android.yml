@@ -25,7 +25,7 @@ jobs:
           mkdir www
           echo '<!doctype html><title>Yara AI</title>' > www/index.html
           cat > capacitor.config.json <<'CFG'
-          {"appId":"com.yara.ai","appName":"Yara AI","webDir":"www","backgroundColor":"#0d0d0d","server":{"url":"https://thebakchodman-web.github.io/yara-ai/","androidScheme":"https","allowNavigation":["accounts.google.com","*.google.com","*.supabase.co","github.com","*.github.com","*.githubusercontent.com","thebakchodman-web.github.io"]},"android":{"backgroundColor":"#0d0d0d"}}
+          {"appId":"com.yara.ai","appName":"Yara AI","webDir":"www","backgroundColor":"#0d0d0d","server":{"url":"https://theyaraai.github.io/yara-ai/","androidScheme":"https","allowNavigation":["accounts.google.com","*.google.com","*.supabase.co","github.com","*.github.com","*.githubusercontent.com","theyaraai.github.io"]},"android":{"backgroundColor":"#0d0d0d"}}
           CFG
           npx cap add android
           npx cap sync android

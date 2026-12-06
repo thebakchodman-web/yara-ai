@@ -1790,6 +1790,53 @@ $('messages').addEventListener('click', (e) => {
 })();
 </script>
 <script src="i18n-data.js"></script>
-<script src="langs.js"></script>
+<script src="langs.js">
+// ---------- ElevenLabs voices (read-aloud) ----------
+const EL_VOICES = [
+  ['el:hi_f', 'Yara voice: Hindi female'],
+  ['el:hi_m', 'Yara voice: Hindi male'],
+  ['el:en_f', 'Yara voice: English female'],
+  ['el:en_m', 'Yara voice: English male'],
+];
+const _fillVoicesEL = fillVoices;
+fillVoices = function () {
+  _fillVoicesEL();
+  const s = $('ttsVoice');
+  const g = document.createElement('optgroup'); g.label = 'Yara voices (ElevenLabs)';
+  EL_VOICES.forEach(([v, n]) => { const o = document.createElement('option'); o.value = v; o.textContent = n; g.appendChild(o); });
+  s.insertBefore(g, s.firstChild);
+  s.value = settings.ttsVoice || '';
+};
+const _speakRawEL = speakRaw;
+speakRaw = async function (txt, done) {
+  const clean = txt.replace(/```[\s\S]*?```/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/[*`#_>~]/g, '').slice(0, 1200);
+  if (!clean.trim()) { if (done) done(); return; }
+  try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+  try { if (_ttsAudio) { _ttsAudio.pause(); _ttsAudio = null; } } catch (e) {}
+  const tok = sess && sess.access_token ? sess.access_token : (await (typeof getToken === 'function' ? getToken() : null));
+  const isHi = /[\u0900-\u097F]/.test(clean) || /\b(hai|hain|nahi|nahin|kya|kaise|kaun|mera|meri|aap|tum|bhai|yaar|acha|accha|theek|karo|karna|raha|rahi|hoga|abhi|aur|lekin|namaste|batao|bolo|chahiye|haan)\b/i.test(clean);
+  let voice = settings.ttsVoice && settings.ttsVoice.indexOf('el:') === 0 ? settings.ttsVoice.slice(3) : (isHi ? 'hi_f' : 'en_f');
+  if (tok) {
+    try {
+      const r = await fetch(SU + '/functions/v1/ai', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SP, Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: 'tts', text: clean, voice }) });
+      if (r.ok) {
+        const j = await r.json();
+        if (j && j.audio) {
+          const a = new Audio('data:' + (j.mime || 'audio/mpeg') + ';base64,' + j.audio);
+          _ttsAudio = a;
+          a.onended = () => { if (done) done(); };
+          a.onerror = () => { if (done) done(); };
+          await a.play();
+          return;
+        }
+      }
+    } catch (e) {}
+  }
+  return _speakRawEL(txt, done);
+};
+// default to ElevenLabs voice when logged in and no explicit voice chosen
+(function () { if (!settings.ttsVoice) settings.ttsVoice = 'el:hi_f'; })();
+
+</script>
 </body>
  </html>

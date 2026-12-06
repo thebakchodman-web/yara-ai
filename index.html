@@ -1227,6 +1227,87 @@ document.addEventListener('click', (e) => { const rb = e.target.closest && e.tar
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 
+// ================= Voice fix: recorder dictation + live-call cloud fix + recorder fallback =================
+async function recAudio(maxMs) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const rec = new MediaRecorder(stream);
+  const chunks = [];
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  const stopped = new Promise((ok) => { rec.onstop = ok; });
+  rec.start();
+  window.__stopRec = () => { try { if (rec.state !== 'inactive') rec.stop(); } catch (e) {} };
+  if (maxMs) setTimeout(window.__stopRec, maxMs);
+  await stopped;
+  window.__stopRec = null;
+  stream.getTracks().forEach((tr) => tr.stop());
+  return new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+}
+async function transcribeBlob(blob) {
+  const tk = await getToken(); if (!tk) { showAuth(); throw new Error('Log in to use voice input'); }
+  const b64 = await new Promise((ok, no) => { const fr = new FileReader(); fr.onerror = no; fr.onload = () => ok(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
+  const r = await fetch(SU + '/functions/v1/ai', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SP, Authorization: 'Bearer ' + tk }, body: JSON.stringify({ action: 'transcribe', audio: b64, mime: blob.type || 'audio/webm' }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.text) throw new Error(j.error || ('Voice error ' + r.status));
+  return j.text.trim();
+}
+if (!SR && navigator.mediaDevices && window.MediaRecorder) {
+  let dictating = false;
+  $('micBtn').onclick = async () => {
+    if (dictating) { if (window.__stopRec) window.__stopRec(); return; }
+    dictating = true; $('micBtn').classList.add('rec'); toast(t('listen'));
+    try {
+      const blob = await recAudio(30000);
+      if (blob.size > 200) {
+        toast('Transcribing...');
+        const tx = await transcribeBlob(blob);
+        if (tx) { const base = $('input').value ? $('input').value + ' ' : ''; $('input').value = base + tx; autosize(); $('input').focus(); }
+      }
+    } catch (e) { toast(e.message || 'Mic error'); }
+    dictating = false; $('micBtn').classList.remove('rec');
+  };
+}
+// live call: cloud-safe answers + recorder fallback when SpeechRecognition is missing
+listen = function () {
+  if (!callOn) return;
+  const answer = async (fin) => {
+    $('callOrb').className = ''; setCall(t('think'));
+    let c = cur(); if (!c) { c = newChatObj(); chats.unshift(c); currentId = c.id; }
+    c.messages.push({ id: uid(), role: 'user', content: fin, ts: Date.now() }); if (c.title === t('untitled')) c.title = fin.slice(0, 40);
+    const tmp = { messages: c.messages.slice(), persona: c.persona };
+    const lastU = tmp.messages[tmp.messages.length - 1];
+    tmp.messages[tmp.messages.length - 1] = Object.assign({}, lastU, { content: lastU.content + '\n[Spoken voice conversation: reply in 1 to 3 short sentences, plain text, no markdown, same language as the user.]' });
+    let reply;
+    try { reply = (await streamChat(tmp, () => {}, null)).trim(); if (!reply) throw new Error('empty'); c.messages.push({ id: uid(), role: 'assistant', content: reply, ts: Date.now() }); }
+    catch (e) { reply = e.message || 'error'; c.messages.push({ id: uid(), role: 'assistant', content: '! ' + reply, error: true, ts: Date.now() }); }
+    persist(); drawAll(); if (!callOn) return;
+    $('callText').textContent = reply; setCall(t('speak')); $('callOrb').className = 'speak';
+    speakRaw(reply, () => { $('callOrb').className = ''; if (callOn) listen(); });
+  };
+  if (SR) {
+    const r = new SR(); callRec = r; r.lang = settings.sttLang; r.interimResults = true; r.continuous = false; let fin = '';
+    $('callOrb').className = 'listen'; setCall(t('listen'), '');
+    r.onresult = (e) => { let tx = ''; for (let i = 0; i < e.results.length; i++) tx += e.results[i][0].transcript; fin = tx; $('callText').textContent = tx; };
+    r.onerror = () => { $('callOrb').className = ''; setCall(t('tap')); };
+    r.onend = () => { if (!callOn) return; if (!fin.trim()) { $('callOrb').className = ''; setCall(t('tap')); return; } answer(fin); };
+    try { r.start(); } catch (e) {}
+    return;
+  }
+  (async () => {
+    $('callOrb').className = 'listen'; setCall(t('listen'), '');
+    try {
+      const blob = await recAudio(15000);
+      if (!callOn) return;
+      setCall('Transcribing...');
+      const fin = await transcribeBlob(blob);
+      if (!callOn) return;
+      if (!fin) { $('callOrb').className = ''; setCall(t('tap')); return; }
+      $('callText').textContent = fin;
+      answer(fin);
+    } catch (e) { $('callOrb').className = ''; setCall(e.message || t('tap')); }
+  })();
+};
+$('callTalk').onclick = () => { try { speechSynthesis.cancel(); } catch (e) {} try { if (_ttsAudio) { _ttsAudio.pause(); _ttsAudio = null; } } catch (e) {} if (window.__stopRec) { window.__stopRec(); return; } listen(); };
+
 // ================= Per-mode chats: each mode (Friend, Teacher, Coder...) has its own chat list =================
 let activePersona = (function () { try { const v = load('yai5_ap', 'friend'); return PERSONAS[v] ? v : 'friend'; } catch (e) { return 'friend'; } })();
 (function () { const c0 = cur(); if (c0 && PERSONAS[c0.persona]) activePersona = c0.persona; })();

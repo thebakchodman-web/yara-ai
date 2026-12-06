@@ -1642,11 +1642,12 @@ $('messages').addEventListener('click', (e) => {
   async function startLiveCall(testPcm) {
     const tk = await getToken(); if (!tk) throw new Error('login');
     const ws = new WebSocket(SU + '/functions/v1/live?token=' + encodeURIComponent(tk));
+    ws.binaryType = 'arraybuffer';
     LV.ws = ws; LV.on = true; LV.inTx = ''; LV.outTx = '';
     const opened = new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('ws')); });
     const setupOk = new Promise((ok, no) => { LV._setupOk = ok; setTimeout(() => no(new Error('setup timeout')), 10000); });
     ws.onmessage = (ev) => {
-      let d; try { d = JSON.parse(typeof ev.data === 'string' ? ev.data : ''); } catch (e) { return; }
+      let d; try { const s = typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data); d = JSON.parse(s); } catch (e) { return; }
       if (d.setupComplete) { LV._setupOk && LV._setupOk(); return; }
       const sc = d.serverContent; if (!sc) return;
       if (sc.interrupted) { stopPlayback(); LV.outTx = ''; $('callOrb').className = 'listen'; setCall(t('listen')); }
@@ -1685,6 +1686,22 @@ $('messages').addEventListener('click', (e) => {
   };
   $('callTalk').onclick = () => { if (LV.on) { stopPlayback(); try { speechSynthesis.cancel(); } catch (e) {} return; } try { speechSynthesis.cancel(); } catch (e) {} try { if (_ttsAudio) { _ttsAudio.pause(); _ttsAudio = null; } } catch (e) {} if (window.__stopRec) { window.__stopRec(); return; } listen(); };
   window.__liveTest = (b64pcm) => startLiveCall(b64pcm);
+})();
+
+// ======== Slate Blue design (Yara's pick: variant 2) - switchable base theme, color setting still works ========
+(function () {
+  THEMES.slate = ['#5b9cf6', '#5b9cf6'];
+  const st = document.createElement('style'); st.id = 'slateBlue';
+  st.textContent = "html[data-dark='1']{--bg:#1b1e23;--bg2:#1b1e23;--card:#262b33;--text:#e8eaee;--muted:#98a2ad;--line:#39404a}"
+    + "html:not([data-dark='1']){--bg:#f2f5f9;--bg2:#e9eff7;--card:#ffffff;--text:#1d2532;--muted:#5d6b7d;--line:#d7dfe9}"
+    + ".user .bubble{background:color-mix(in srgb,var(--a1) 22%,var(--card))!important;border:0!important;border-radius:22px!important;color:var(--text)!important;box-shadow:0 1px 2px rgba(0,0,0,.16),0 6px 14px -4px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.13)!important}"
+    + ".bot .bubble a{color:var(--a1)!important}"
+    + "header{background:var(--bg)}"
+    + "#composer{background:var(--card);border:0;border-radius:26px}"
+    + "#send{background:linear-gradient(135deg,var(--a1),var(--a2))!important;color:#fff!important;border-radius:50%}";
+  document.head.appendChild(st);
+  const _applyUI = applyUI;
+  applyUI = function () { if (!settings.theme || settings.theme === 'night' || settings.theme === 'sunset') settings.theme = 'slate'; _applyUI(); };
 })();
 
 </script>

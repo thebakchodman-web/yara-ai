@@ -1573,6 +1573,14 @@ $('messages').addEventListener('click', (e) => {
   };
 })();
 
+
+// ======== Theme color actually applies + subtle 3D user bubbles ========
+(function () {
+  const st = document.createElement('style'); st.id = 'themeFix';
+  st.textContent = '.user .bubble{background:linear-gradient(135deg,color-mix(in srgb,var(--a1) 34%,var(--card)),color-mix(in srgb,var(--a2) 26%,var(--card)))!important;border:1px solid color-mix(in srgb,var(--a1) 40%,transparent);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.14),0 6px 14px -4px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.22)}#send{background:linear-gradient(135deg,var(--a1),var(--a2))!important;color:#fff!important}.chipm.on{border-color:var(--a1)!important;color:var(--a1)!important}.pcard.on{border-color:var(--a1)!important}.bot .bubble a{color:var(--a1)!important}.sw.on{outline:2px solid var(--text);outline-offset:2px}';
+  document.head.appendChild(st);
+})();
+
 </script>
 <script src="i18n-data.js"></script>
 <script src="langs.js"></script>

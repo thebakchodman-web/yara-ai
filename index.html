@@ -1581,6 +1581,112 @@ $('messages').addEventListener('click', (e) => {
   document.head.appendChild(st);
 })();
 
+// ======== Gemini Live realtime voice call (native audio in/out via edge WS proxy) ========
+(function () {
+  const LV = { ws: null, on: false, micCtx: null, playCtx: null, proc: null, src: null, stream: null, nextPlay: 0, nodes: [], inTx: '', outTx: '', said: false };
+  function f2i16(f) { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) { const s = Math.max(-1, Math.min(1, f[i])); o[i] = s < 0 ? s * 0x8000 : s * 0x7FFF; } return o; }
+  function b64e(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, Math.min(i + 0x8000, u8.length))); return btoa(s); }
+  function b64d(s) { const bin = atob(s); const o = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o; }
+  function resample(f, inR, outR) { if (inR === outR) return f; const r = inR / outR, n = Math.floor(f.length / r), o = new Float32Array(n); for (let i = 0; i < n; i++) { const p = i * r, j = Math.floor(p), fr = p - j; o[i] = (f[j] || 0) * (1 - fr) + (f[j + 1] || 0) * fr; } return o; }
+  function stopPlayback() { LV.nodes.forEach((n) => { try { n.stop(); } catch (e) {} }); LV.nodes = []; if (LV.playCtx) LV.nextPlay = LV.playCtx.currentTime; }
+  function queuePcm(u8) {
+    try {
+      if (!LV.playCtx) LV.playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      if (LV.playCtx.state === 'suspended') LV.playCtx.resume().catch(() => {});
+      const n = u8.length >> 1, dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), f = new Float32Array(n);
+      for (let i = 0; i < n; i++) f[i] = dv.getInt16(i * 2, true) / 0x8000;
+      const rate = 24000, fr = resample(f, rate, LV.playCtx.sampleRate);
+      const buf = LV.playCtx.createBuffer(1, fr.length, LV.playCtx.sampleRate); buf.copyToChannel(fr, 0);
+      const src = LV.playCtx.createBufferSource(); src.buffer = buf; src.connect(LV.playCtx.destination);
+      LV.nextPlay = Math.max(LV.nextPlay, LV.playCtx.currentTime + 0.03);
+      src.start(LV.nextPlay); LV.nextPlay += buf.duration; LV.nodes.push(src);
+      src.onended = () => { LV.nodes = LV.nodes.filter((x) => x !== src); if (!LV.nodes.length && LV.on) { $('callOrb').className = 'listen'; setCall(t('listen')); } };
+    } catch (e) {}
+  }
+  function teardown() {
+    LV.on = false;
+    try { LV.ws && LV.ws.close(); } catch (e) {}
+    try { LV.proc && LV.proc.disconnect(); LV.src && LV.src.disconnect(); } catch (e) {}
+    try { LV.stream && LV.stream.getTracks().forEach((tr) => tr.stop()); } catch (e) {}
+    try { LV.micCtx && LV.micCtx.close(); LV.playCtx && LV.playCtx.close(); } catch (e) {}
+    LV.ws = LV.proc = LV.src = LV.stream = LV.micCtx = LV.playCtx = null; LV.nodes = [];
+  }
+  function saveTurn() {
+    const u = LV.inTx.trim(), a = LV.outTx.trim(); LV.inTx = ''; LV.outTx = '';
+    if (!u && !a) return;
+    let c = cur(); if (!c) { c = newChatObj(); chats.unshift(c); currentId = c.id; }
+    if (u) { c.messages.push({ id: uid(), role: 'user', content: u, ts: Date.now() }); if (c.title === t('untitled')) c.title = u.slice(0, 40); }
+    if (a) c.messages.push({ id: uid(), role: 'assistant', content: a, ts: Date.now() });
+    persist(); drawAll();
+  }
+  function startMic() {
+    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then((stream) => {
+      LV.stream = stream; LV.micCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (LV.micCtx.state === 'suspended') LV.micCtx.resume().catch(() => {});
+      LV.src = LV.micCtx.createMediaStreamSource(stream);
+      LV.proc = LV.micCtx.createScriptProcessor(2048, 1, 1);
+      LV.proc.onaudioprocess = (e) => {
+        if (!LV.on || !LV.ws || LV.ws.readyState !== 1) return;
+        const f = resample(e.inputBuffer.getChannelData(0), LV.micCtx.sampleRate, 16000);
+        const u8 = new Uint8Array(f2i16(f).buffer);
+        try { LV.ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64e(u8), mimeType: 'audio/pcm;rate=16000' } } })); } catch (er) {}
+      };
+      LV.src.connect(LV.proc); LV.proc.connect(LV.micCtx.destination);
+    });
+  }
+  function liveSys() {
+    const p = PERSONAS[(cur() && cur().persona) || activePersona] || PERSONAS.friend;
+    const now = new Date();
+    return 'You are Yara (' + (p.name || 'Friend') + ' persona) in a live voice call. Reply in 1 to 3 short spoken sentences, plain words, no markdown, no lists. Reply in the same language the user speaks' + (settings.sttLang ? ' (app speech language: ' + settings.sttLang + ')' : '') + ". Today's date is " + now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + '.';
+  }
+  async function startLiveCall(testPcm) {
+    const tk = await getToken(); if (!tk) throw new Error('login');
+    const ws = new WebSocket(SU + '/functions/v1/live?token=' + encodeURIComponent(tk));
+    LV.ws = ws; LV.on = true; LV.inTx = ''; LV.outTx = '';
+    const opened = new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('ws')); });
+    const setupOk = new Promise((ok, no) => { LV._setupOk = ok; setTimeout(() => no(new Error('setup timeout')), 10000); });
+    ws.onmessage = (ev) => {
+      let d; try { d = JSON.parse(typeof ev.data === 'string' ? ev.data : ''); } catch (e) { return; }
+      if (d.setupComplete) { LV._setupOk && LV._setupOk(); return; }
+      const sc = d.serverContent; if (!sc) return;
+      if (sc.interrupted) { stopPlayback(); LV.outTx = ''; $('callOrb').className = 'listen'; setCall(t('listen')); }
+      const mt = sc.modelTurn;
+      if (mt && mt.parts) mt.parts.forEach((p) => { if (p.inlineData && p.inlineData.data) { queuePcm(b64d(p.inlineData.data)); if (callOn) { $('callOrb').className = 'speak'; setCall(t('speak')); } } });
+      if (sc.inputTranscription && sc.inputTranscription.text) { LV.inTx += sc.inputTranscription.text; if (callOn) $('callText').textContent = LV.inTx; }
+      if (sc.outputTranscription && sc.outputTranscription.text) { LV.outTx += sc.outputTranscription.text; if (callOn) $('callText').textContent = LV.outTx; }
+      if (sc.turnComplete) { saveTurn(); if (callOn && LV.on) { $('callOrb').className = 'listen'; setCall(t('listen')); } }
+    };
+    ws.onclose = () => { if (LV.on && callOn) { LV.on = false; } };
+    await opened;
+    ws.send(JSON.stringify({ setup: {
+      model: 'models/gemini-2.5-flash-native-audio-preview-12-2025',
+      generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } } },
+      realtimeInputConfig: { automaticActivityDetection: { endOfSpeechSensitivity: 'END_SENSITIVITY_LOW', silenceDurationMs: 1600, prefixPaddingMs: 300 } },
+      outputAudioTranscription: {}, inputAudioTranscription: {},
+      systemInstruction: { parts: [{ text: liveSys() }] } } }));
+    await setupOk;
+    if (testPcm) {
+      const u8 = b64d(testPcm);
+      for (let i = 0; i < u8.length; i += 6400) { ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64e(u8.subarray(i, i + 6400)), mimeType: 'audio/pcm;rate=16000' } } })); await new Promise((r) => setTimeout(r, 180)); }
+      const sil = new Uint8Array(6400);
+      for (let i = 0; i < 15; i++) { ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64e(sil), mimeType: 'audio/pcm;rate=16000' } } })); await new Promise((r) => setTimeout(r, 180)); }
+      return;
+    }
+    await startMic();
+  }
+  window.__live = { LV: LV, start: startLiveCall, stop: teardown, stopPlayback: stopPlayback };
+  const oldEnd = $('callEnd').onclick;
+  $('callEnd').onclick = () => { teardown(); try { oldEnd && oldEnd(); } catch (e) {} };
+  $('callBtn').onclick = () => {
+    callOn = true; $('callOverlay').hidden = false; $('callText').textContent = '';
+    try { speechSynthesis.getVoices(); } catch (e) {}
+    setCall(t('listen'));
+    startLiveCall().catch((e) => { teardown(); try { listen(); } catch (er) {} });
+  };
+  $('callTalk').onclick = () => { if (LV.on) { stopPlayback(); try { speechSynthesis.cancel(); } catch (e) {} return; } try { speechSynthesis.cancel(); } catch (e) {} try { if (_ttsAudio) { _ttsAudio.pause(); _ttsAudio = null; } } catch (e) {} if (window.__stopRec) { window.__stopRec(); return; } listen(); };
+  window.__liveTest = (b64pcm) => startLiveCall(b64pcm);
+})();
+
 </script>
 <script src="i18n-data.js"></script>
 <script src="langs.js"></script>

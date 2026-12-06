@@ -1333,7 +1333,10 @@ drawPersonas = function () {
     const n = chats.filter((c) => !c.archived && (c.persona || 'friend') === k).length;
     const d = document.createElement('div'); d.className = 'pcard' + (activePersona === k ? ' on' : '');
     d.innerHTML = '<div class="av">' + esc(p.icon) + '</div><div><b>' + esc(pname(p)) + (n ? ' (' + n + ')' : '') + '</b><small>' + esc(p.desc[settings.uiLang] || p.desc.en) + '</small></div>';
-    d.onclick = () => { setActivePersona(k); const c = cur(); if (c && (c.persona || 'friend') !== k) currentId = null; persist(); drawAll(); $('mPersona').hidden = true; };
+    d.onclick = () => { setActivePersona(k); const c = cur();
+      if (c && (c.persona || 'friend') === k) { /* already on a chat of this persona */ }
+      else { const latest = chats.filter((x) => !x.archived && (x.persona || 'friend') === k)[0]; currentId = latest ? latest.id : null; }
+      persist(); drawAll(); $('mPersona').hidden = true; };
     el.appendChild(d);
   });
 };

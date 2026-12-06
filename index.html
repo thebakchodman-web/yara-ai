@@ -1538,7 +1538,13 @@ $('messages').addEventListener('click', (e) => {
  background:radial-gradient(circle at 32% 28%,#d8ccff 0%,#a78bfa 38%,#7c3aed 72%,#5b21b6 100%);
  box-shadow:0 18px 70px rgba(124,58,237,.42),0 4px 18px rgba(124,58,237,.25),inset 0 -14px 34px rgba(60,20,120,.35),inset 0 10px 24px rgba(255,255,255,.45);
  transition:transform .25s ease}
+#callOrb{position:relative;overflow:hidden}
+#callOrb::before{content:"";position:absolute;inset:-22%;border-radius:50%;opacity:0;transition:opacity .3s;
+ background:conic-gradient(from 0deg,transparent 0deg,rgba(255,255,255,.5) 45deg,transparent 110deg,transparent 180deg,rgba(255,255,255,.32) 240deg,transparent 305deg)}
 #callOrb.listen{animation:orbPulse 1.15s ease-in-out infinite}
+#callOrb.listen::before{opacity:.8;animation:orbSpin 3.2s linear infinite}
+#callOrb.speak::before{opacity:.9;animation:orbSpin 1.6s linear infinite}
+@keyframes orbSpin{to{transform:rotate(360deg)}}
 #callOrb.speak{transform:scale(1.14);box-shadow:0 22px 90px rgba(124,58,237,.55),0 4px 18px rgba(124,58,237,.3),inset 0 -14px 34px rgba(60,20,120,.35),inset 0 10px 24px rgba(255,255,255,.45)}
 @keyframes orbPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.07);opacity:.82}}
 #callStatus{margin-top:34px;font-size:17px;font-weight:500;color:#555}

@@ -1855,6 +1855,79 @@ function setChrome() {
 const _applyUIChrome = applyUI;
 applyUI = function () { _applyUIChrome(); setChrome(); };
 setChrome();
+
+// ---------- profile (name + avatar, synced via user_data) ----------
+let profile = load('yai5_profile', { name: '', avatar: '' });
+const saveProfile = () => save('yai5_profile', profile);
+const _pushSyncP = pushSync;
+pushSync = async function () {
+  const tok = await getToken(); if (!tok) return;
+  const slim = load('yai2_chats', []);
+  try { const r = await fetch(SU + '/rest/v1/user_data?on_conflict=user_id', { method: 'POST', headers: { apikey: SP, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: sess.user.id, data: { chats: slim, memory, gpts, projects, profile, deleted: load('yai2_deleted', []) }, updated_at: new Date().toISOString() }) }); window.__lastPush = r.status; } catch (e) { window.__lastPush = 'err'; }
+};
+const _pullSyncP = pullSync;
+pullSync = async function () {
+  const tok = await getToken(); if (!tok) return;
+  try {
+    const r = await fetch(SU + '/rest/v1/user_data?select=data&user_id=eq.' + sess.user.id, { headers: { apikey: SP, Authorization: 'Bearer ' + tok } });
+    const rows = r.ok ? await r.json() : []; const d = rows[0] && rows[0].data;
+    if (d && d.profile && (d.profile._ts || 0) > (profile._ts || 0)) { profile = d.profile; saveProfile(); }
+  } catch (e) {}
+  return _pullSyncP();
+};
+async function uploadAvatar(dataUrl) {
+  const tok = await getToken(); if (!tok) throw new Error('login required');
+  const b64 = dataUrl.split(',')[1];
+  const r = await fetch(SU + '/functions/v1/ai', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SP, Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: 'avatar', image: b64 }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.path) throw new Error(j.error || ('upload failed ' + r.status));
+  return j.path;
+}
+async function avatarUrl() {
+  if (!profile.avatar) return '';
+  if (profile.avatar.indexOf('genimg:') !== 0) return profile.avatar;
+  if (profile._url && profile._uexp > Date.now() + 30000) return profile._url;
+  try {
+    const tok = await getToken(); if (!tok) return '';
+    const r = await fetch(SU + '/functions/v1/ai', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SP, Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action: 'imgurl', paths: [profile.avatar] }) });
+    const j = await r.json().catch(() => ({}));
+    if (j && j.urls && j.urls[profile.avatar]) { profile._url = j.urls[profile.avatar]; profile._uexp = Date.now() + 45 * 60000; saveProfile(); return profile._url; }
+  } catch (e) {}
+  return '';
+}
+const _drawAcctP = drawAcct;
+drawAcct = function () {
+  _drawAcctP();
+  if (!sess) return;
+  const host = $('logoutBtn');
+  if (!host) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'grp'; wrap.style.marginTop = '10px';
+  wrap.innerHTML = '<h3>Profile</h3>' +
+    '<div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">' +
+    '<div id="pAv" style="width:56px;height:56px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:22px;font-weight:700">' + esc((profile.name || sess.user.email || 'Y')[0].toUpperCase()) + '</div>' +
+    '<button id="pPhotoBtn" type="button" class="ghost">Change photo</button><input id="pPhoto" type="file" accept="image/*" hidden></div>' +
+    '<label><span>Display name</span><input id="pName" type="text" maxlength="40" placeholder="Your name" value="' + esc(profile.name || '') + '"></label>' +
+    '<button id="pSave" type="button" class="cta" style="margin-top:6px">Save profile</button>';
+  host.parentElement.appendChild(wrap);
+  avatarUrl().then((u) => { if (u) { const d = $('pAv'); if (d) d.innerHTML = '<img src="' + u + '" style="width:100%;height:100%;object-fit:cover" alt="">'; } });
+  $('pPhotoBtn').onclick = () => $('pPhoto').click();
+  let newPhoto = null;
+  $('pPhoto').onchange = async (e) => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    try { newPhoto = await shrinkImage(f); const d = $('pAv'); if (d) d.innerHTML = '<img src="' + newPhoto + '" style="width:100%;height:100%;object-fit:cover" alt="">'; } catch (e2) { toast('Image error'); }
+  };
+  $('pSave').onclick = async () => {
+    const b = $('pSave'); b.disabled = true; b.textContent = 'Saving...';
+    try {
+      profile.name = ($('pName').value || '').trim().slice(0, 40);
+      if (newPhoto) { profile.avatar = await uploadAvatar(newPhoto); profile._url = newPhoto; profile._uexp = Date.now() + 45000; }
+      profile._ts = Date.now(); saveProfile(); await pushSync();
+      b.textContent = 'Saved'; toast('Profile saved');
+    } catch (e) { b.textContent = 'Save profile'; toast('Save failed'); }
+    b.disabled = false; setTimeout(() => { b.textContent = 'Save profile'; }, 1500);
+  };
+};
 (function () { if (!settings.ttsVoice) settings.ttsVoice = 'el:hi_f'; })();
 </script>
 </body>

@@ -1790,7 +1790,8 @@ $('messages').addEventListener('click', (e) => {
 })();
 </script>
 <script src="i18n-data.js"></script>
-<script src="langs.js">
+<script src="langs.js"></script>
+<script>
 // ---------- ElevenLabs voices (read-aloud) ----------
 const EL_VOICES = [
   ['el:hi_f', 'Yara voice: Hindi female'],
@@ -1835,8 +1836,26 @@ speakRaw = async function (txt, done) {
   return _speakRawEL(txt, done);
 };
 // default to ElevenLabs voice when logged in and no explicit voice chosen
+// ---------- status bar theme sync (browser + Capacitor) ----------
+function setChrome() {
+  try {
+    const dark = document.documentElement.getAttribute('data-dark') === '1';
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || (dark ? '#212121' : '#ffffff');
+    let m = document.querySelector('meta[name="theme-color"]');
+    if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
+    m.setAttribute('content', bg);
+    const SB = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar;
+    if (SB) {
+      try { SB.setBackgroundColor({ color: bg }); } catch (e) {}
+      try { SB.setStyle({ style: dark ? 'LIGHT' : 'DARK' }); } catch (e) {}
+      try { SB.setOverlaysWebView({ overlay: false }); } catch (e) {}
+    }
+  } catch (e) {}
+}
+const _applyUIChrome = applyUI;
+applyUI = function () { _applyUIChrome(); setChrome(); };
+setChrome();
 (function () { if (!settings.ttsVoice) settings.ttsVoice = 'el:hi_f'; })();
-
 </script>
 </body>
- </html>
+</html>

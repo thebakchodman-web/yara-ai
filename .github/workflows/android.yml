@@ -21,7 +21,7 @@ jobs:
         run: |
           mkdir cap && cd cap
           npm init -y
-          npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/browser @capacitor/app
+          npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/browser @capacitor/app @capacitor/status-bar
           mkdir www
           echo '<!doctype html><title>Yara AI</title>' > www/index.html
           cat > capacitor.config.json <<'CFG'

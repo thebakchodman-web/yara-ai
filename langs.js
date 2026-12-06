@@ -70,3 +70,6 @@ speakRaw = async function (txt, done) {
   u.onend = () => { if (done) done(); }; u.onerror = () => { if (done) done(); };
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 };
+
+// Boot ran before this file loaded, so re-render now that all 100+ dictionaries are installed.
+try { if (typeof applyUI === 'function') applyUI(); } catch (e) {}

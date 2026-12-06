@@ -744,13 +744,27 @@ async function extractText(f) {
 }
 addFiles = async function (list) {
   for (const f of Array.from(list)) {
+    if (f.type.startsWith('audio/') || /\.(mp3|m4a|wav|ogg|opus|webm|aac|flac)$/i.test(f.name)) {
+      if (f.size > 10000000) { toast('Audio too large (max 10 MB)'); continue; }
+      try {
+        const tk = await getToken(); if (!tk) { toast('Log in to transcribe audio'); continue; }
+        toast('Transcribing ' + f.name + '...');
+        const b64 = await new Promise((ok, no) => { const fr = new FileReader(); fr.onerror = no; fr.onload = () => ok(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
+        const trr = await fetch(SU + '/functions/v1/ai', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SP, Authorization: 'Bearer ' + tk }, body: JSON.stringify({ action: 'transcribe', audio: b64, mime: f.type || 'audio/mpeg' }) });
+        const tj = await trr.json().catch(() => ({}));
+        if (!trr.ok || !tj.text) throw new Error(tj.error || ('Transcription error ' + trr.status));
+        attachments.push({ kind: 'text', name: f.name + ' (transcript)', text: '[Transcript of audio file "' + f.name + '"]:\n' + tj.text });
+        toast('Transcribed - ask anything about it');
+      } catch (e) { toast(e.message || 'Could not transcribe'); }
+      continue;
+    }
     if (f.type.startsWith('image/')) { try { attachments.push({ kind: 'image', name: f.name, data: await shrinkImage(f) }); } catch (e) { toast('Image error'); } continue; }
     if (f.size > 10000000) { toast('File too large (max 10 MB)'); continue; }
     try { toast('Reading ' + f.name + '...'); attachments.push({ kind: 'text', name: f.name, text: await extractText(f) }); } catch (e) { toast(e.message || 'Could not read file'); }
   }
   drawAttach();
 };
-$('fileIn').setAttribute('accept', 'image/*,.pdf,.docx,.xlsx,.xls,.txt,.md,.csv,.json,.js,.py,.html,.css,.xml,.log,.java,.cpp,.c');
+$('fileIn').setAttribute('accept', 'image/*,audio/*,.pdf,.docx,.xlsx,.xls,.txt,.md,.csv,.json,.js,.py,.html,.css,.xml,.log,.java,.cpp,.c,.mp3,.m4a,.wav,.ogg,.opus,.webm,.aac,.flac');
 // --- web search (Wikipedia)
 async function webSearch(q) {
   try {
@@ -818,7 +832,7 @@ function viewDelHist() {
 }
 // Files
 function viewFiles() {
-  openView('Analyze files', '<p class="small">Supported: PDF (with text), DOCX, TXT, CSV, XLSX, code files, images. Documents are read in your browser. Photos too: attach one and ask anything about it (text, objects, diagrams) - free with your login.</p><button class="cta vgo" id="fp">Choose a file</button><p class="small">After choosing, ask: summarize, extract, answer questions, analyze the table.</p>', () => {
+  openView('Analyze files', '<p class="small">Supported: PDF (with text), DOCX, TXT, CSV, XLSX, code files, images, and audio recordings (auto-transcribed). Documents are read in your browser. Photos too: attach one and ask anything about it (text, objects, diagrams) - free with your login.</p><button class="cta vgo" id="fp">Choose a file</button><p class="small">After choosing, ask: summarize, extract, answer questions, analyze the table.</p>', () => {
     $('fp').onclick = () => { closeView(); setMode('chat'); $('fileIn').click(); setTimeout(() => { $('input').placeholder = 'Ask about the file, e.g. Summarize this'; }, 300); };
   });
 }
